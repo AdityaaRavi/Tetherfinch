@@ -46,6 +46,7 @@ def bundle(path, executable, identifier, kind, extras):
     if path == app:
         entitlements["com.apple.security.application-groups"] = [mach]
         entitlements["com.apple.developer.system-extension.install"] = True
+        entitlements["com.apple.security.device.camera"] = True
         entitlements["com.apple.security.device.usb"] = True
     else:
         entitlements["com.apple.security.app-sandbox"] = True

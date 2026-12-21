@@ -55,17 +55,8 @@ struct DeskView: View {
                 }
                 Toggle("Start on launch", isOn: $model.launchLive)
             }
-            if model.port == 0 && model.state != "Live" {
-                HStack {
-                    Text("USB • Unlock your phone, open Tetherfinch and tap Start USB.")
-                    Spacer()
-                    Button("Connect USB") {
-                        do {
-                            try DirectUSB.prepare()
-                            model.state = "Ready"
-                        } catch { model.state = error.localizedDescription }
-                    }.disabled(model.connected)
-                }.font(.callout)
+            if model.port == 0 {
+                SourcePicker(model: model)
             }
             HStack(alignment: .top, spacing: 20) {
                 VStack(spacing: 14) {
@@ -74,7 +65,7 @@ struct DeskView: View {
                         .background(Color.black)
                         .overlay {
                             if model.state != "Live" {
-                                Label("USB  /  Rear camera", systemImage: "video.slash").foregroundStyle(
+                                Label(model.source.rawValue, systemImage: "video.slash").foregroundStyle(
                                     .secondary)
                             }
                         }.overlay { ComparisonOverlay(model: model) }
@@ -112,7 +103,9 @@ struct DeskView: View {
                         Text(model.fast ? "High-speed test" : "1080p · 30 fps").foregroundStyle(.secondary)
                     }
                     HStack {
-                        Slider(value: $model.framing.scale, in: 1...4) { Text("Crop") }
+                        Slider(value: $model.framing.scale, in: 1...4) {
+                            Text(model.source == .iphone ? "Digital zoom" : "Crop")
+                        }
                         Slider(value: $model.framing.x, in: -1...1) { Text("Pan") }
                         Slider(value: $model.framing.y, in: -1...1) { Text("Tilt") }
                         Button("Recenter") {
@@ -120,37 +113,51 @@ struct DeskView: View {
                             model.framing.y = 0
                         }
                     }
-                    Grid(horizontalSpacing: 20, verticalSpacing: 14) {
-                        GridRow {
-                            Text("Zoom").gridColumnAlignment(.leading)
-                            Slider(
-                                value: Binding(
-                                    get: { model.zoom },
-                                    set: {
-                                        model.zoom = $0
-                                        model.update()
-                                    }), in: model.limits == 1...1 ? 1...2 : model.limits, step: 0.05
-                            )
-                            .disabled(model.limits == 1...1)
-                            Text(String(format: "%.2f×", model.zoom)).gridColumnAlignment(.trailing)
-                        }
-                        GridRow {
-                            Text("Camera EV")
-                            Slider(
-                                value: Binding(get: { model.exposure }, set: { model.setCameraEV($0) }),
-                                in: model.steps == 0...0 ? 0...1 : model.steps, step: 1
-                            ).disabled(model.locked || model.steps == 0...0)
-                            Text(String(format: "%+.1f EV", model.exposure * model.increment))
-                        }
-                    }.monospacedDigit().disabled(model.state != "Live")
+                    if model.source == .android {
+                        Grid(horizontalSpacing: 20, verticalSpacing: 14) {
+                            GridRow {
+                                Text("Zoom").gridColumnAlignment(.leading)
+                                Slider(
+                                    value: Binding(
+                                        get: { model.zoom },
+                                        set: {
+                                            model.zoom = $0
+                                            model.update()
+                                        }), in: model.limits == 1...1 ? 1...2 : model.limits, step: 0.05
+                                )
+                                .disabled(model.limits == 1...1)
+                                Text(String(format: "%.2f×", model.zoom)).gridColumnAlignment(.trailing)
+                            }
+                            GridRow {
+                                Text("Camera EV")
+                                Slider(
+                                    value: Binding(get: { model.exposure }, set: { model.setCameraEV($0) }),
+                                    in: model.steps == 0...0 ? 0...1 : model.steps, step: 1
+                                ).disabled(model.locked || model.steps == 0...0)
+                                Text(String(format: "%+.1f EV", model.exposure * model.increment))
+                            }
+                        }.monospacedDigit().disabled(model.state != "Live")
+                    } else {
+                        HStack {
+                            Text("Zoom " + String(format: "%.2f×", model.framing.scale)).monospacedDigit()
+                            Divider().frame(height: 14)
+                            Text("Adjust brightness with Exposure in the Image panel.")
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                        }.font(.callout)
+                    }
                     HStack {
-                        Toggle("Lock exposure", isOn: $model.locked).disabled(
-                            !model.canLock || model.state != "Live")
-                        Button("Reset camera") {
-                            model.zoom = 1
-                            model.locked = false
-                            model.setCameraEV(0)
-                            model.framing = Framing()
+                        if model.source == .android {
+                            Toggle("Lock exposure", isOn: $model.locked).disabled(
+                                !model.canLock || model.state != "Live")
+                            Button("Reset camera") {
+                                model.zoom = 1
+                                model.locked = false
+                                model.setCameraEV(0)
+                                model.framing = Framing()
+                            }
+                        } else {
+                            Button("Reset framing") { model.framing = Framing() }
                         }
                         Spacer()
                         Button(model.connected ? "Stop camera" : "Start camera") {
@@ -163,5 +170,66 @@ struct DeskView: View {
         }.padding(20).frame(minWidth: 980, minHeight: 692).tint(.mint).preferredColorScheme(.dark)
 
             .onChange(of: model.locked) { model.update() }
+    }
+}
+
+private struct SourcePicker: View {
+    @ObservedObject var model: Monitor
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Picker("Source", selection: Binding(get: { model.source }, set: model.selectSource)) {
+                ForEach(CameraSource.allCases, id: \.self) { choice in
+                    Text(choice.rawValue).tag(choice)
+                }
+            }
+            .frame(width: 265)
+            .disabled(model.connected)
+            .help(model.connected ? "Stop capture to change sources." : "Choose a camera input.")
+            if model.source == .android {
+                if model.state != "Live" {
+                    Text("Unlock your phone, open Tetherfinch and tap Start USB.")
+                        .lineLimit(1).minimumScaleFactor(0.85)
+                    Spacer()
+                    Button("Connect USB") {
+                        do {
+                            try DirectUSB.prepare()
+                            model.state = "Ready"
+                        } catch { model.state = error.localizedDescription }
+                    }.disabled(model.connected)
+                } else {
+                    Spacer()
+                }
+            } else if model.permission == .denied || model.permission == .restricted {
+                Text("Camera access is off.").foregroundStyle(.secondary)
+                Spacer()
+                Button("Camera settings…") {
+                    if let url = URL(
+                        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera")
+                    {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+            } else {
+                if !model.phones.isEmpty {
+                    Picker(
+                        "iPhone",
+                        selection: Binding(
+                            get: { model.selectedPhone?.id ?? "" }, set: model.choosePhone)
+                    ) {
+                        if model.selectedPhone == nil { Text("Choose iPhone…").tag("") }
+                        ForEach(model.phones) { phone in Text(phone.name).tag(phone.id) }
+                    }.labelsHidden().frame(maxWidth: 240).disabled(model.connected)
+                }
+                if model.permission == .notDetermined {
+                    Text("Start camera to grant access.").foregroundStyle(.secondary)
+                } else if model.phones.isEmpty {
+                    Text("Lock your iPhone and place it nearby, or connect it by USB.")
+                        .lineLimit(1).minimumScaleFactor(0.85)
+                }
+                Spacer()
+                Link("Setup guide", destination: URL(string: "https://support.apple.com/en-us/102546")!)
+            }
+        }.font(.callout)
     }
 }

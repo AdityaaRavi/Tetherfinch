@@ -18,7 +18,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleVersion</key><string>5</string>
 <key>CFBundleShortVersionString</key><string>0.2.0</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
-<key>NSCameraUsageDescription</key><string>Publish phone video to the selected virtual camera.</string>
+<key>NSCameraUseContinuityCameraDeviceType</key><true/>
+<key>NSCameraUsageDescription</key><string>Use your iPhone’s Continuity Camera for live preview and virtual webcam output.</string>
 </dict></plist>
 PLIST
 codesign --force --sign - "$app"

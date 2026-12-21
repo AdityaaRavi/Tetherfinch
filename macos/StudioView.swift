@@ -104,7 +104,7 @@ struct StudioPanel: View {
                 TextField("e.g. Evening • desk lamp", text: $name).textFieldStyle(.roundedBorder)
                 Text(
                     valid || clean.isEmpty
-                        ? "Includes image adjustments and phone exposure compensation. Framing stays separate."
+                        ? "Saves image edits and Android camera EV. Framing stays separate for each source."
                         : "Choose a unique name up to 40 characters."
                 )
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

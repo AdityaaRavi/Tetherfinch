@@ -37,7 +37,7 @@ preview60: mac
 .PHONY: check
 check: bundle
 	build/TetherfinchCamera --self-test
-	swiftc $(USB_FLAGS) $(TEST_PIPELINE) tests/main.swift -o build/FramingTests
+	swiftc $(USB_FLAGS) $(TEST_PIPELINE) macos/Continuity.swift tests/main.swift -o build/FramingTests
 	build/FramingTests
 	python3 -B -m unittest discover -s tests
 
