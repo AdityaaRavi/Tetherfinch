@@ -8,7 +8,7 @@ enum USBError: Error, LocalizedError {
         case .multiple: return "Connect only one Android phone"
         case .rejected: return "USB mode unavailable • unlock and reconnect the phone"
         case .busy: return "USB busy • reconnect the phone"
-        case .permission: return "Open LensBridge on Android and tap Start USB"
+        case .permission: return "Open Tetherfinch on Android and tap Start USB"
         }
     }
 }

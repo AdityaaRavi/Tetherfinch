@@ -59,7 +59,7 @@ final class Receiver {
             line.append(byte)
         }
         let fields = String(decoding: line, as: UTF8.self).components(separatedBy: " ")
-        guard fields.count == count, fields.first == "LB1" else { throw Failure.malformed }
+        guard fields.count == count, fields.first == "TF1" else { throw Failure.malformed }
         return fields
     }
 

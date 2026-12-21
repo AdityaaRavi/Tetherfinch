@@ -9,6 +9,6 @@ for arch in arm64 x86_64; do
     swiftc -target "$target" -O -import-objc-header usb/accessory.h "build/portable/$arch.o" \
         -framework IOKit macos/*.swift -o "build/portable/$arch"
 done
-lipo -create build/portable/{arm64,x86_64} -output build/portable/LensBridge
-APP_DIR=build/portable APP_BIN=build/portable/LensBridge tools/direct-app.sh
-ditto -c -k --keepParent build/portable/LensBridge.app build/portable/LensBridge-Mac.zip
+lipo -create build/portable/{arm64,x86_64} -output build/portable/Tetherfinch
+APP_DIR=build/portable APP_BIN=build/portable/Tetherfinch tools/direct-app.sh
+ditto -c -k --keepParent build/portable/Tetherfinch.app build/portable/Tetherfinch-Mac.zip

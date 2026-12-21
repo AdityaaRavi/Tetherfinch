@@ -1,7 +1,7 @@
 import CoreMediaIO
 import Foundation
 
-let demand = CMIOExtensionProperty(rawValue:"4cc_lbdm_glob_0000")
+let demand = CMIOExtensionProperty(rawValue:"4cc_tfdm_glob_0000")
 let normal = CMTime(value:1,timescale:30)
 let fast = CMTime(value:1,timescale:60)
 let clock = CMClockGetHostTimeClock()
@@ -25,7 +25,7 @@ final class Endpoint: NSObject, CMIOExtensionStreamSource {
             minFrameDuration:fast,validFrameDurations:[normal,fast])]
         super.init()
         let id = sink ? "A3CADA51-A683-423B-97F9-1A67221D4AB0" : "89D60EB6-01FA-4060-9B33-A31E233F88C7"
-        stream = CMIOExtensionStream(localizedName:sink ? "LensBridge Feed" : "LensBridge Camera",
+        stream = CMIOExtensionStream(localizedName:sink ? "Tetherfinch Feed" : "Tetherfinch Camera",
             streamID:UUID(uuidString:id)!,direction:sink ? .sink : .source,clockType:.hostTime,source:self)
     }
 
@@ -53,7 +53,7 @@ final class Endpoint: NSObject, CMIOExtensionStreamSource {
     }
     func authorizedToStartStream(for client:CMIOExtensionClient) -> Bool {
         if !sink { return true }
-        guard client.signingID == "dev.lensbridge.mac", producer == nil || producer == client else { return false }
+        guard client.signingID == "dev.tetherfinch.mac", producer == nil || producer == client else { return false }
         producer = client
         return true
     }
@@ -113,14 +113,14 @@ final class Camera: NSObject, CMIOExtensionDeviceSource {
         sink = Endpoint(sink:true,description:format!)
         super.init()
         sink.destination = source
-        device = CMIOExtensionDevice(localizedName:"LensBridge Camera",deviceID:UUID(uuidString:"F68EB59A-835A-4C49-A760-E0E69B7EFA07")!,legacyDeviceID:nil,source:self)
+        device = CMIOExtensionDevice(localizedName:"Tetherfinch Camera",deviceID:UUID(uuidString:"F68EB59A-835A-4C49-A760-E0E69B7EFA07")!,legacyDeviceID:nil,source:self)
         try! device.addStream(source.stream)
         try! device.addStream(sink.stream)
     }
     var availableProperties:Set<CMIOExtensionProperty> { [.deviceModel,.deviceTransportType] }
     func deviceProperties(forProperties keys:Set<CMIOExtensionProperty>) throws -> CMIOExtensionDeviceProperties {
         let p = CMIOExtensionDeviceProperties(dictionary:[:])
-        p.model = "LensBridge USB"
+        p.model = "Tetherfinch USB"
         p.transportType = 0x76697274
         return p
     }
@@ -140,7 +140,7 @@ final class Provider: NSObject, CMIOExtensionProviderSource {
     func disconnect(from client:CMIOExtensionClient) {}
     func providerProperties(forProperties keys:Set<CMIOExtensionProperty>) throws -> CMIOExtensionProviderProperties {
         let p = CMIOExtensionProviderProperties(dictionary:[:])
-        p.manufacturer = "LensBridge"
+        p.manufacturer = "Tetherfinch"
         return p
     }
     func setProviderProperties(_ p:CMIOExtensionProviderProperties) throws {}

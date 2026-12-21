@@ -1,4 +1,4 @@
-package dev.lensbridge
+package dev.tetherfinch
 
 import android.app.*
 import android.content.*
@@ -74,8 +74,8 @@ class CaptureService : Service() {
         val control = PendingIntent.getActivity(this,0,Intent(this,Home::class.java),flags)
         val stop = PendingIntent.getService(this,1,Intent(this,CaptureService::class.java).setAction("stop"),flags)
         val notice = Notification.Builder(this,"desk")
-            .setSmallIcon(android.R.drawable.ic_menu_camera)
-            .setContentTitle(if (capturing) "LensBridge camera active" else "LensBridge ready over USB")
+            .setSmallIcon(dev.tetherfinch.R.drawable.finch)
+            .setContentTitle(if (capturing) "Tetherfinch camera active" else "Tetherfinch ready over USB")
             .setContentText("Tap for desk controls")
             .setContentIntent(control).setOngoing(true)
             .addAction(Notification.Action.Builder(null,"Stop desk mode",stop).build())
@@ -98,15 +98,15 @@ class CaptureService : Service() {
         selected = choices.indexOfFirst { it.name == "Main" }.coerceAtLeast(0)
         current = this
         running = true
-        Log.i("LensBridge","Available: " + choices.joinToString { it.name + "=" + it.id })
+        Log.i("Tetherfinch","Available: " + choices.joinToString { it.name + "=" + it.id })
         if (direct) {
             try { beginUSB() } catch (e:Exception) {
-                Log.e("LensBridge","Cannot open USB",e)
+                Log.e("Tetherfinch","Cannot open USB",e)
                 stopSelf()
             }
             return START_NOT_STICKY
         }
-        val listener = LocalServerSocket("lensbridge.$key")
+        val listener = LocalServerSocket("tetherfinch.$key")
         server = listener
         thread {
             try {
@@ -121,7 +121,7 @@ class CaptureService : Service() {
                             active = session
                         }
                         try { session.run() } catch (e: Exception) {
-                            Log.i("LensBridge", "Disconnected: $e")
+                            Log.i("Tetherfinch", "Disconnected: $e")
                         } finally {
                             session.stop()
                             active = null
@@ -157,7 +157,7 @@ class CaptureService : Service() {
 
     private fun beginUSB() {
         val usb = getSystemService(UsbManager::class.java)
-        val accessory = checkNotNull(usb.lensBridge())
+        val accessory = checkNotNull(usb.tetherfinch())
         check(usb.hasPermission(accessory))
         val file = checkNotNull(usb.openAccessory(accessory))
         descriptor = file
@@ -200,7 +200,7 @@ class CaptureService : Service() {
                         }
                     }
                 }
-            } catch (e: Exception) { Log.i("LensBridge","USB closed: $e") }
+            } catch (e: Exception) { Log.i("Tetherfinch","USB closed: $e") }
             finally { if (current === this@CaptureService) stopSelf() }
         }
     }
@@ -231,7 +231,7 @@ class CaptureService : Service() {
         var viewfinder: Viewfinder? = null
         var version = 0
         var syncControls = false
-        fun info() = "LB1 ${zoom.lower} ${zoom.upper} ${ev.lower} ${ev.upper} ${caps[C.CONTROL_AE_COMPENSATION_STEP]?.toFloat()} ${caps[C.CONTROL_AE_LOCK_AVAILABLE]}"
+        fun info() = "TF1 ${zoom.lower} ${zoom.upper} ${ev.lower} ${ev.upper} ${caps[C.CONTROL_AE_COMPENSATION_STEP]?.toFloat()} ${caps[C.CONTROL_AE_LOCK_AVAILABLE]}"
         fun report() {
             if (syncControls && output != null) synchronized(output) {
                 output.writeInt(0)
@@ -289,7 +289,7 @@ class CaptureService : Service() {
             highSpeed = fast && !fixed60 && size in map.highSpeedVideoSizes &&
                 android.util.Range(120,120) in map.getHighSpeedVideoFpsRangesFor(size)
             fps = if (fast && (fixed60 || highSpeed)) 60 else 30
-            Log.i("LensBridge","Target $fps highSpeed=$highSpeed")
+            Log.i("Tetherfinch","Target $fps highSpeed=$highSpeed")
             val target = if (highSpeed) size else android.util.Size(1920,1080)
             val format = MediaFormat.createVideoFormat("video/avc",target.width,target.height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
@@ -302,7 +302,7 @@ class CaptureService : Service() {
             }
             val encoder = MediaCodec.createEncoderByType("video/avc")
             codec = encoder
-            Log.i("LensBridge","Encoder ${encoder.name}")
+            Log.i("Tetherfinch","Encoder ${encoder.name}")
             encoder.configure(format,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE)
             surface = encoder.createInputSurface()
             encoder.start()
@@ -318,7 +318,7 @@ class CaptureService : Service() {
                         encoder.getOutputBuffer(index)!!.get(data)
                         encoder.releaseOutputBuffer(index,false)
                         if (data.isNotEmpty()) {
-                            if (frames++ % 120 == 0) Log.i("LensBridge","Encoded $frames size=${data.size}")
+                            if (frames++ % 120 == 0) Log.i("Tetherfinch","Encoded $frames size=${data.size}")
                             synchronized(output!!) {
                                 output.writeInt(data.size)
                                 output.write(data)
@@ -351,7 +351,7 @@ class CaptureService : Service() {
         fun recover(e:Exception) {
             val main = choices.indexOfFirst { it.name == "Main" }
             if (main < 0 || lens == choices[main]) return fail(e)
-            Log.w("LensBridge","Lens $id unavailable",e)
+            Log.w("Tetherfinch","Lens $id unavailable",e)
             unavailable = id
             selected = main
             magnification = 1f
@@ -363,7 +363,7 @@ class CaptureService : Service() {
             if (stopped) return
             val ticket = ++version
             if (!highSpeed) viewfinder = Viewfinder(lens)
-            Log.i("LensBridge","Opening $id")
+            Log.i("Tetherfinch","Opening $id")
             manager.openCamera(id, object : CameraDevice.StateCallback() {
                 override fun onOpened(camera: CameraDevice) {
                     if (stopped || ticket != version) return camera.close()
@@ -409,10 +409,10 @@ class CaptureService : Service() {
             if (session is CameraConstrainedHighSpeedCaptureSession) {
                 session.setRepeatingBurst(session.createHighSpeedRequestList(request.build()),null,h)
             } else session.setRepeatingRequest(request.build(),null,h)
-            Log.i("LensBridge","Requested zoom=$ratio exposure=$bias lock=$lock")
+            Log.i("Tetherfinch","Requested zoom=$ratio exposure=$bias lock=$lock")
         }
 
-        fun fail(e: Exception) { Log.e("LensBridge","Capture failed",e); stop() }
+        fun fail(e: Exception) { Log.e("Tetherfinch","Capture failed",e); stop() }
         @Synchronized fun stop() {
             if (stopped) return
             stopped = true

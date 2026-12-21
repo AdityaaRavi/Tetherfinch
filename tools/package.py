@@ -5,8 +5,8 @@ import plistlib
 import shutil
 import subprocess
 
-app = Path("build/LensBridge.app")
-host = "dev.lensbridge.mac"
+app = Path("build/Tetherfinch.app")
+host = "dev.tetherfinch.mac"
 extension = host + ".camera"
 service = app / "Contents/Library/SystemExtensions" / (extension + ".systemextension")
 identity = os.getenv("SIGN_IDENTITY")
@@ -22,6 +22,12 @@ def bundle(path, executable, identifier, kind, extras):
     folder = path / "Contents"
     (folder / "MacOS").mkdir(parents=True, exist_ok=True)
     shutil.copy2(Path("build") / executable, folder / "MacOS" / executable)
+    if path == app:
+        resources = folder / "Resources"
+        resources.mkdir(exist_ok=True)
+        shutil.copyfile("assets/Tetherfinch.icns", resources / "Tetherfinch.icns")
+        shutil.copyfile("LICENSE.md", resources / "LICENSE.md")
+        extras["CFBundleIconFile"] = "Tetherfinch.icns"
     plist(folder / "Info.plist", dict(
         CFBundleIdentifier=identifier, CFBundleName=executable, CFBundleExecutable=executable,
         CFBundleVersion=os.getenv("BUILD_NUMBER", "4"), CFBundleShortVersionString="0.1.0",
@@ -52,10 +58,10 @@ def bundle(path, executable, identifier, kind, extras):
                     "--entitlements", ent, path], check=True)
 
 
-usage = "LensBridge makes the connected phone available as a camera in video apps."
-bundle(service, "LensBridgeCamera", extension, "SYSX",
+usage = "Tetherfinch makes the connected phone available as a camera in video apps."
+bundle(service, "TetherfinchCamera", extension, "SYSX",
        {"CMIOExtension": {"CMIOExtensionMachServiceName": mach}, "NSSystemExtensionUsageDescription": usage})
-bundle(app, "LensBridge", host, "APPL",
+bundle(app, "Tetherfinch", host, "APPL",
        {"NSSystemExtensionUsageDescription": usage, "NSCameraUsageDescription": usage,
         "NSCameraUseContinuityCameraDeviceType": True})
 if identity:

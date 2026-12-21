@@ -83,7 +83,7 @@ final class Monitor: ObservableObject {
     func poll() {
         let live = virtual.demand()
         if installed != (live != nil) { installed = live != nil }
-        let name = virtual.obs ? "OBS Virtual Camera" : "LensBridge Camera"
+        let name = virtual.obs ? "OBS Virtual Camera" : "Tetherfinch Camera"
         let label = live == nil ? "Camera extension unavailable" : name + (live == true ? (virtual.obs && connected ? " • Stop manually" : " • active") : " • ready")
         if virtualStatus != label && (live != nil || virtualStatus == "Checking camera extension…" || virtualStatus.contains("Camera")) {
             virtualStatus = label
@@ -219,7 +219,7 @@ final class Monitor: ObservableObject {
                             if retryToken == generation { start(retrying:true) }
                         }
                     } else {
-                        stop((error as? USBError)?.localizedDescription ?? "Disconnected • Reopen LensBridge")
+                        stop((error as? USBError)?.localizedDescription ?? "Disconnected • Reopen Tetherfinch")
                     }
                 }
             }
@@ -244,8 +244,8 @@ struct DeskView: View {
     var body: some View {
         VStack(spacing: 18) {
             HStack {
-                Image(systemName: "camera.aperture").font(.title).foregroundStyle(.mint)
-                Text("LensBridge").font(.title2.bold())
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 31, height: 31)
+                Text("Tetherfinch").font(.title2.bold())
                 Spacer()
                 Circle().fill(model.state == "Live" ? Color.mint : .gray).frame(width: 8)
                 Text(model.state)
@@ -254,7 +254,7 @@ struct DeskView: View {
             }
             HStack {
                 Text(model.virtualStatus).foregroundStyle(.secondary).lineLimit(1)
-                if !model.installed && Bundle.main.bundleIdentifier == "dev.lensbridge.mac" {
+                if !model.installed && Bundle.main.bundleIdentifier == "dev.tetherfinch.mac" {
                     Button("Install camera") { model.installer.activate() }
                 }
                 Spacer()
@@ -269,7 +269,7 @@ struct DeskView: View {
             }
             if port == 0 && model.state != "Live" {
                 HStack {
-                    Text("USB • Unlock your phone, open LensBridge and tap Start USB.")
+                    Text("USB • Unlock your phone, open Tetherfinch and tap Start USB.")
                     Spacer()
                     Button("Connect USB") {
                         do { try DirectUSB.prepare(); model.state = "Ready" }
@@ -344,7 +344,7 @@ app.setActivationPolicy(.regular)
 let model = Monitor()
 let window = NSWindow(contentRect: NSRect(x: 0,y: 0,width: 800,height: 800),
                       styleMask: [.titled,.closable,.miniaturizable,.resizable], backing: .buffered, defer: false)
-window.title = "LensBridge"
+window.title = "Tetherfinch"
 window.isReleasedWhenClosed = false
 window.contentView = NSHostingView(rootView: DeskView(model: model))
 window.center()
@@ -412,7 +412,7 @@ if CommandLine.arguments.contains("--check-preview") {
         }
     }
     model.installer.status = { model.virtualStatus = $0 }
-    if port == 0 && Bundle.main.bundleIdentifier == "dev.lensbridge.usb" {
+    if port == 0 && Bundle.main.bundleIdentifier == "dev.tetherfinch.usb" {
         do { try DirectUSB.prepare() }
         catch { model.state = error.localizedDescription }
     }

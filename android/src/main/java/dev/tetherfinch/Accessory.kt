@@ -1,11 +1,11 @@
-package dev.lensbridge
+package dev.tetherfinch
 
 import android.hardware.usb.UsbManager
 import java.io.OutputStream
 import java.nio.ByteBuffer
 
-fun UsbManager.lensBridge() = accessoryList?.firstOrNull {
-    it.manufacturer == "LensBridge" && it.model == "LensBridge USB"
+fun UsbManager.tetherfinch() = accessoryList?.firstOrNull {
+    it.manufacturer == "Tetherfinch" && it.model == "Tetherfinch USB"
 }
 
 // USB reads consume whole transfers. Session tags discard late frames from an
