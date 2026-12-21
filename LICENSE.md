@@ -1,8 +1,8 @@
-# LensBridge
+# Tetherfinch
 
 Copyright © 2026 Adityaa Ravi
 
-LensBridge is licensed under the Sustainable Use License (SUL) v1.0 below. Third-party components retain their original licenses.
+Tetherfinch is licensed under the Sustainable Use License (SUL) v1.0 below. Third-party components retain their original licenses.
 
 ## Sustainable Use License
 

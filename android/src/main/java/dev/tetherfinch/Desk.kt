@@ -1,4 +1,4 @@
-package dev.lensbridge
+package dev.tetherfinch
 
 import android.app.Activity
 import android.app.PendingIntent
@@ -55,10 +55,10 @@ open class Home : Activity() {
             active -> "●  Live on Mac"
             service?.direct == true -> "USB ready"
             ready -> "Ready for Mac"
-            usb.lensBridge() != null -> "USB connected"
+            usb.tetherfinch() != null -> "USB connected"
             else -> "Connect from your Mac"
         }
-        action.text = if (ready) "Stop desk mode" else if (usb.lensBridge() != null) "Start USB" else "Start desk mode"
+        action.text = if (ready) "Stop desk mode" else if (usb.tetherfinch() != null) "Start USB" else "Start desk mode"
         local.visibility = if (active && !only || !ready) View.GONE else View.VISIBLE
         local.text = if (only) "Close preview" else "Preview"
         shade.isEnabled = ready
@@ -181,7 +181,11 @@ open class Home : Activity() {
             textSize = size
             setTextColor(color)
         }
-        header.addView(label("LensBridge",21f,Color.WHITE),LinearLayout.LayoutParams(0,-2,1f))
+        header.addView(ImageView(this).apply {
+            setImageResource(R.drawable.finch)
+            setPadding(0, 0, dp(5), 0)
+        }, LinearLayout.LayoutParams(dp(33), dp(28)))
+        header.addView(label("Tetherfinch",19f,Color.WHITE),LinearLayout.LayoutParams(0,-2,1f))
         status = label("",13f,mint)
         header.addView(status)
         bar = row()
@@ -222,8 +226,8 @@ open class Home : Activity() {
             if (CaptureService.running) {
                 stopService(Intent(this, CaptureService::class.java))
                 finishAndRemoveTask()
-            } else if (usb.lensBridge() != null || getSharedPreferences("usb",0).contains("key")) arm()
-            else Toast.makeText(this,"Open LensBridge.command on the Mac first",Toast.LENGTH_LONG).show()
+            } else if (usb.tetherfinch() != null || getSharedPreferences("usb",0).contains("key")) arm()
+            else Toast.makeText(this,"Open Tetherfinch on the Mac first",Toast.LENGTH_LONG).show()
         }
         actions.addView(action,cell().apply { weight = 1.45f })
         controls.addView(label("Tap to wake after blackout",12f,muted).apply { gravity = Gravity.CENTER })
@@ -231,7 +235,7 @@ open class Home : Activity() {
         layoutPanel()
         page.addView(panel)
         setContentView(page)
-        if (intent.action == "permission" && usb.lensBridge()?.let { usb.hasPermission(it) } == true)
+        if (intent.action == "permission" && usb.tetherfinch()?.let { usb.hasPermission(it) } == true)
             autoArm = true
         if (this is Desk && state == null) {
             intent.getStringExtra("key")?.let {
@@ -244,7 +248,7 @@ open class Home : Activity() {
     private fun arm() {
         if (checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             autoArm = false
-            val accessory = usb.lensBridge()
+            val accessory = usb.tetherfinch()
             val start = Intent(this,CaptureService::class.java)
             if (this !is Desk && accessory != null) {
                 if (!usb.hasPermission(accessory)) {

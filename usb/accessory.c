@@ -68,7 +68,7 @@ int lb_prepare(void) {
     if (mode == 2) { (*dev)->Release(dev); return 2; }
     UInt16 protocol = 0;
     int ok = control(dev,51,0,&protocol,2) && protocol >= 1;
-    char *strings[] = {"LensBridge","LensBridge USB","Wired camera for macOS","1.0"};
+    char *strings[] = {"Tetherfinch","Tetherfinch USB","Wired camera for macOS","1.0"};
     for (int i=0;ok && i<4;i++) ok = control(dev,52,i,strings[i],strlen(strings[i])+1);
     if (ok) ok = control(dev,53,0,NULL,0);
     (*dev)->Release(dev);

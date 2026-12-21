@@ -12,7 +12,7 @@ final class VirtualCamera {
     private var sink: CMIOStreamID = 0
     private var format: CMVideoFormatDescription?
     private var queue: CMSimpleQueue?
-    private let demandKey: UInt32 = 0x6c62_646d  // lbdm
+    private let demandKey: UInt32 = 0x7466_646d  // tfdm
     private func address(_ selector: UInt32, _ scope: UInt32 = UInt32(kCMIOObjectPropertyScopeGlobal))
         -> CMIOObjectPropertyAddress
     {
@@ -79,7 +79,7 @@ final class VirtualCamera {
             print("Camera unavailable")
             exit(2)
         }
-        print("Camera", obs ? "OBS" : "LensBridge", "active", live, "streams", source, sink)
+        print("Camera", obs ? "OBS" : "Tetherfinch", "active", live, "streams", source, sink)
     }
 
     // Keep the OBS sink continuous. Closing it even briefly inserts OBS artwork.
@@ -132,7 +132,7 @@ final class Installer: NSObject, OSSystemExtensionRequestDelegate {
     var status: (String) -> Void = { _ in }
     func activate() {
         let r = OSSystemExtensionRequest.activationRequest(
-            forExtensionWithIdentifier: "dev.lensbridge.mac.camera", queue: .main)
+            forExtensionWithIdentifier: "dev.tetherfinch.mac.camera", queue: .main)
         r.delegate = self
         OSSystemExtensionManager.shared.submitRequest(r)
     }
@@ -141,7 +141,7 @@ final class Installer: NSObject, OSSystemExtensionRequestDelegate {
         withExtension ext: OSSystemExtensionProperties
     ) -> OSSystemExtensionRequest.ReplacementAction { .replace }
     func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
-        status("Approve LensBridge in System Settings")
+        status("Approve Tetherfinch in System Settings")
     }
     func request(
         _ request: OSSystemExtensionRequest, didFinishWithResult result: OSSystemExtensionRequest.Result

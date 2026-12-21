@@ -42,7 +42,7 @@ for ratio in Framing.ratios {
 print("Framing checks passed")
 
 // Lighting and preset round trips.
-let storeID = "dev.lensbridge.tests." + UUID().uuidString
+let storeID = "dev.tetherfinch.tests." + UUID().uuidString
 let defaults = UserDefaults(suiteName: storeID)!
 var studio = Studio()
 studio.adjustments = Lighting.examples[1].1
@@ -104,20 +104,20 @@ precondition(rgb(output, 100, 500) == rgb(comparison, 600, 500))
 print("Orientation and preview-only split passed")
 
 // The camera may change EV granularity or zoom bounds on a lens switch.
-let greeting = try CameraControls(line: "LB1 1.0 8.0 -20 20 0.1 true")
+let greeting = try CameraControls(line: "TF1 1.0 8.0 -20 20 0.1 true")
 precondition(greeting.zoom == 1 && greeting.supportsLock)
 precondition(greeting.exposureIndex(for: 0.6) == 6)
-let report = try CameraControls(line: "LB1 0.5 3 -2 2 0.5 false 1.5", report: true)
+let report = try CameraControls(line: "TF1 0.5 3 -2 2 0.5 false 1.5", report: true)
 precondition(report.zoom == 1.5 && !report.supportsLock)
 precondition(report.exposureIndex(for: 0.6) == 1)
 precondition(report.exposureIndex(for: -3) == -2)
-let fixed = try CameraControls(line: "LB1 1 1 0 0 0 false")
+let fixed = try CameraControls(line: "TF1 1 1 0 0 0 false")
 precondition(fixed.exposureIndex(for: 1) == 0)
 for invalid in [
-    "LB1", "LB2 1 2 0 0 0 true", "LB1 1 inf -1 1 1 true",
-    "LB1 2 1 -1 1 1 true", "LB1 1 2 3 4 1 true",
-    "LB1 1 2 -1 1 nan true", "LB1 1 2 -1 1 0 true",
-    "LB1 1 2 -1 1 1 unknown", "LB1 1 2 -1 1 1 true 3",
+    "TF1", "LB2 1 2 0 0 0 true", "TF1 1 inf -1 1 1 true",
+    "TF1 2 1 -1 1 1 true", "TF1 1 2 3 4 1 true",
+    "TF1 1 2 -1 1 nan true", "TF1 1 2 -1 1 0 true",
+    "TF1 1 2 -1 1 1 unknown", "TF1 1 2 -1 1 1 true 3",
 ] {
     precondition((try? CameraControls(line: invalid)) == nil)
     precondition((try? CameraControls(line: invalid, report: true)) == nil)

@@ -1,4 +1,4 @@
-package dev.lensbridge
+package dev.tetherfinch
 
 import android.graphics.SurfaceTexture
 import android.opengl.EGL14.*

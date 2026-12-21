@@ -75,7 +75,7 @@ final class Monitor: ObservableObject {
     func poll() {
         let live = virtual.demand()
         if installed != (live != nil) { installed = live != nil }
-        let name = virtual.obs ? "OBS Virtual Camera" : "LensBridge Camera"
+        let name = virtual.obs ? "OBS Virtual Camera" : "Tetherfinch Camera"
         let label =
             live == nil
             ? "Camera extension unavailable"
@@ -245,7 +245,7 @@ final class Monitor: ObservableObject {
                             if retryToken == generation { start(retrying: true) }
                         }
                     } else {
-                        stop((error as? USBError)?.localizedDescription ?? "Disconnected • Reopen LensBridge")
+                        stop((error as? USBError)?.localizedDescription ?? "Disconnected • Reopen Tetherfinch")
                     }
                 }
             }

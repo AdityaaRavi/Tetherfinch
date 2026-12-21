@@ -9,11 +9,11 @@ if CommandLine.arguments.contains("--probe") {
 }
 // The previous release predates the process lock. Avoid opening USB while
 // a packaged copy is still running, including when launching a CLI test.
-for id in ["dev.lensbridge.usb", "dev.lensbridge.mac"] {
+for id in ["dev.tetherfinch.usb", "dev.tetherfinch.mac"] {
     if let other = NSRunningApplication.runningApplications(withBundleIdentifier: id)
         .first(where: { $0.processIdentifier != getpid() && !$0.isTerminated && $0.isFinishedLaunching })
     {
-        fputs("LensBridge is already running. Quit it before starting another build.\n", stderr)
+        fputs("Tetherfinch is already running. Quit it before starting another build.\n", stderr)
         if Bundle.main.bundleIdentifier == id { other.activate(options: []) }
         exit(75)
     }
@@ -82,7 +82,7 @@ let model = Monitor(port: port)
 let window = NSWindow(
     contentRect: NSRect(x: 0, y: 0, width: 1140, height: 790),
     styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-window.title = "LensBridge"
+window.title = "Tetherfinch"
 window.isReleasedWhenClosed = false
 window.contentView = NSHostingView(rootView: DeskView(model: model))
 window.contentMinSize = NSSize(width: 980, height: 692)
@@ -175,7 +175,7 @@ if CommandLine.arguments.contains("--check-preview") {
         }
     }
     model.installer.status = { model.virtualStatus = $0 }
-    if port == 0 && Bundle.main.bundleIdentifier == "dev.lensbridge.usb" {
+    if port == 0 && Bundle.main.bundleIdentifier == "dev.tetherfinch.usb" {
         do { try DirectUSB.prepare() } catch { model.state = error.localizedDescription }
     }
     model.poll()

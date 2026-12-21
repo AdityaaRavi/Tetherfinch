@@ -9,7 +9,7 @@ func check(_ code: OSStatus) throws {
     if code != noErr { throw Failure.codec(code) }
 }
 
-/// The initial LB1 greeting describes the active lens. Subsequent reports
+/// The initial TF1 greeting describes the active lens. Subsequent reports
 /// append its current zoom. Validate both before exposing values to SwiftUI.
 struct CameraControls {
     let zoomRange: ClosedRange<Double>
@@ -20,7 +20,7 @@ struct CameraControls {
 
     init(line: String, report: Bool = false) throws {
         let fields = line.components(separatedBy: " ")
-        guard fields.count == (report ? 8 : 7), fields[0] == "LB1",
+        guard fields.count == (report ? 8 : 7), fields[0] == "TF1",
             let low = Double(fields[1]), let high = Double(fields[2]),
             low > 0, low <= 1, high >= 1, high.isFinite,
             let minEV = Int32(fields[3]), let maxEV = Int32(fields[4]),

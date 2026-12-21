@@ -1,4 +1,4 @@
-package dev.lensbridge
+package dev.tetherfinch
 
 import android.hardware.camera2.CameraCharacteristics as C
 import android.hardware.camera2.CameraManager
@@ -25,7 +25,7 @@ fun lenses(manager: CameraManager): List<Lens> {
             val focal = c[C.LENS_INFO_AVAILABLE_FOCAL_LENGTHS]!!.first()
             val width = c[C.SENSOR_INFO_PHYSICAL_SIZE]!!.width
             Triple(id,c,focal / width)
-        }.onFailure { android.util.Log.i("LensBridge","Camera2 $id unavailable: ${it.message}") }.getOrNull()
+        }.onFailure { android.util.Log.i("Tetherfinch","Camera2 $id unavailable: ${it.message}") }.getOrNull()
     }
     val rear = candidates.filter { it.second[C.LENS_FACING] == C.LENS_FACING_BACK }
     val main = rear.firstOrNull() ?: candidates.firstOrNull() ?: return emptyList()

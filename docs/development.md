@@ -1,10 +1,10 @@
-# Developing LensBridge
+# Developing Tetherfinch
 
 [User guide](../README.md) · [Wire protocol](#wire-protocol) · [Native camera extension](#native-camera-extension)
 
 ## How frames reach a call
 
-1. Android’s [CaptureService](../android/src/main/java/dev/lensbridge/CaptureService.kt) owns the active camera session. Camera2 supplies frames to the H.264 encoder. The phone viewfinder can also run locally without a Mac stream.
+1. Android’s [CaptureService](../android/src/main/java/dev/tetherfinch/CaptureService.kt) owns the active camera session. Camera2 supplies frames to the H.264 encoder. The phone viewfinder can also run locally without a Mac stream.
 2. The Mac [USB adapter](../usb/accessory.c) negotiates accessory mode. [DirectUSB](../macos/DirectUSB.swift) manages session tags and heartbeats. [Receiver](../macos/Video.swift) validates lens capabilities and converts Annex B packets to Core Media samples.
 3. [Monitor](../macos/Monitor.swift) coordinates camera demand, connection lifetime and preview state. It decodes and renders on a worker queue. A generation counter prevents a stopped session from updating its replacement.
 4. [PicturePipeline](../macos/Framing.swift) applies [lighting adjustments](../macos/Lighting.swift) before framing. The edited sample goes to the [virtual camera](../macos/VirtualCamera.swift). Original and split comparisons render a separate sample for the local preview only.
@@ -19,8 +19,8 @@ From the repository root, run `make verify` to build both apps, run the Mac test
 
 | Command | Result |
 | --- | --- |
-| `make direct` | Build `build/direct/LensBridge.app`. Double-clicking `LensBridge.command` builds and opens it. |
-| `make portable` | Package arm64 and x86_64 in `build/portable/LensBridge-Mac.zip`. |
+| `make direct` | Build `build/direct/Tetherfinch.app`. Double-clicking `Tetherfinch.command` builds and opens it. |
+| `make portable` | Package arm64 and x86_64 in `build/portable/Tetherfinch-Mac.zip`. |
 | `make android` | Build the debug APK. `make install` additionally uses ADB to install it. |
 | `make check` | Check native camera streams and client counts, framing, lighting, preset storage, orientation and preview-only split. |
 | `make test` | Decode 151 real phone frames and send control changes. |
@@ -29,7 +29,7 @@ From the repository root, run `make verify` to build both apps, run the Mac test
 
 ### Hardware checks
 
-Quit all copies of LensBridge before running tests that use the phone. Connect one supported phone, enable USB desk mode and point it at a well-lit scene. Leave OBS Studio closed. Run each check separately.
+Quit all copies of Tetherfinch before running tests that use the phone. Connect one supported phone, enable USB desk mode and point it at a well-lit scene. Leave OBS Studio closed. Run each check separately.
 
 - Run `make preview` after changing the decoder, image pipeline or preview. Test both camera orientations and confirm that saved settings survive relaunch.
 - Run `tests/virtual.sh` after changes to demand or publishing. The test compares sparse brightness samples and flags the known OBS 32.2.2 idle pattern after video starts. This is a heuristic. Confirm suspected dropouts in a real video app.
@@ -52,15 +52,15 @@ Initial USB negotiation recognizes Samsung `0x04e8:68xx`, Google `0x18d1:4exx` a
 
 ### Native camera extension
 
-LensBridge checks for **LensBridge Camera** first, then uses the OBS Core Media IO sink. The packaged Mac app relies on the approved OBS extension. The native source exposes consumer demand separately from the publisher. Its installation and distribution still need validation with an enrolled Apple account.
+Tetherfinch checks for **Tetherfinch Camera** first, then uses the OBS Core Media IO sink. The packaged Mac app relies on the approved OBS extension. The native source exposes consumer demand separately from the publisher. Its installation and distribution still need validation with an enrolled Apple account.
 
-To build a signed development bundle, supply `TEAM_ID`, `SIGN_IDENTITY`, `APP_PROFILE` and `CAMERA_PROFILE` to `make bundle`. Register `dev.lensbridge.mac` with the system extension install capability and `dev.lensbridge.mac.camera` with the same team. Both use the app group `TEAM_ID.dev.lensbridge.mac.camera`. Put the signed LensBridge.app in Applications and click **Install camera**. Unsigned bundles cannot install a system extension.
+To build a signed development bundle, supply `TEAM_ID`, `SIGN_IDENTITY`, `APP_PROFILE` and `CAMERA_PROFILE` to `make bundle`. Register `dev.tetherfinch.mac` with the system extension install capability and `dev.tetherfinch.mac.camera` with the same team. Both use the app group `TEAM_ID.dev.tetherfinch.mac.camera`. Put the signed Tetherfinch.app in Applications and click **Install camera**. Unsigned bundles cannot install a system extension.
 
 ## Wire protocol
 
 The Mac negotiates Android Open Accessory via IOKit and opens only the accessory bulk interface. Each command has a 16-byte ASCII session tag, a space and a command. `begin` opens a stream, `ping` maintains it, and `end` releases capture. Android stops an abandoned stream after roughly five seconds without commands. Each return transfer carries the tag and a big-endian 16-bit payload length followed by at most 16,366 bytes. Short USB writes ending on a packet boundary include a padding byte. Session tags discard old data and do not authenticate the peer.
 
-The same inner protocol also runs over an optional ADB shell-only socket. The ASCII greeting contains LB1, min and max zoom, min and max exposure indices, EV step and AE lock capability. The receiver sends newline-delimited commands `start` and `set <zoom> <index> <lock 0|1>`. An optional `sync <index> <lock>` command requests phone control updates. A zero-length packet then introduces an ASCII greeting line with the current zoom appended, allowing lens and zoom changes without reconnecting. Each video packet has a big-endian 32-bit length and one Annex B H.264 encoder buffer. Disconnect stops capture.
+The same inner protocol also runs over an optional ADB shell-only socket. The ASCII greeting contains TF1, min and max zoom, min and max exposure indices, EV step and AE lock capability. The receiver sends newline-delimited commands `start` and `set <zoom> <index> <lock 0|1>`. An optional `sync <index> <lock>` command requests phone control updates. A zero-length packet then introduces an ASCII greeting line with the current zoom appended, allowing lens and zoom changes without reconnecting. Each video packet has a big-endian 32-bit length and one Annex B H.264 encoder buffer. Disconnect stops capture.
 
 ## Releases
 

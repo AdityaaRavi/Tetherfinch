@@ -18,8 +18,8 @@ struct DeskView: View {
     var body: some View {
         VStack(spacing: 14) {
             HStack {
-                Image(systemName: "camera.aperture").font(.title).foregroundStyle(.mint)
-                Text("LensBridge").font(.title2.bold())
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 31, height: 31)
+                Text("Tetherfinch").font(.title2.bold())
                 Spacer()
                 Circle().fill(model.state == "Live" ? Color.mint : .gray).frame(width: 8)
                 Text(model.state)
@@ -39,7 +39,7 @@ struct DeskView: View {
             }
             HStack {
                 Text(model.virtualStatus).foregroundStyle(.secondary).lineLimit(1)
-                if !model.installed && Bundle.main.bundleIdentifier == "dev.lensbridge.mac" {
+                if !model.installed && Bundle.main.bundleIdentifier == "dev.tetherfinch.mac" {
                     Button("Install camera") { model.installer.activate() }
                 }
                 Spacer()
@@ -57,7 +57,7 @@ struct DeskView: View {
             }
             if model.port == 0 && model.state != "Live" {
                 HStack {
-                    Text("USB • Unlock your phone, open LensBridge and tap Start USB.")
+                    Text("USB • Unlock your phone, open Tetherfinch and tap Start USB.")
                     Spacer()
                     Button("Connect USB") {
                         do {

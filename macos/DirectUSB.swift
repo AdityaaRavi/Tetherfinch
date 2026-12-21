@@ -8,7 +8,7 @@ enum USBError: Error, LocalizedError {
         case .multiple: return "Connect only one Android phone"
         case .rejected: return "USB mode unavailable • unlock and reconnect the phone"
         case .busy: return "USB busy • reconnect the phone"
-        case .permission: return "Open LensBridge on Android and tap Start USB"
+        case .permission: return "Open Tetherfinch on Android and tap Start USB"
         }
     }
 }
@@ -117,11 +117,11 @@ final class DirectUSB {
 // demand. The kernel releases the lock on exit, including after a crash.
 enum HostLease {
     static func acquire() {
-        let path = FileManager.default.temporaryDirectory.appendingPathComponent("dev.lensbridge.host.lock")
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("dev.tetherfinch.host.lock")
             .path
         let fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0o600)
         guard fd >= 0, flock(fd, LOCK_EX | LOCK_NB) == 0 else {
-            fputs("Cannot reserve the camera. Quit the other LensBridge host or benchmark first.\n", stderr)
+            fputs("Cannot reserve the camera. Quit the other Tetherfinch host or benchmark first.\n", stderr)
             exit(75)
         }
     }

@@ -1,16 +1,18 @@
-# LensBridge
+<img src="assets/finch.png" width="96" alt="Tetherfinch logo">
+
+# Tetherfinch
 
 Use an Android phone as a **1080p30 USB webcam for macOS**. Position the phone with its own viewfinder, adjust the picture live on your Mac, and select **OBS Virtual Camera** in a video app. Once desk mode is ready, the Mac can start the camera while the phone is locked.
 
-[Download v0.2.0](https://github.com/AdityaaRavi/lensbridge/releases/tag/v0.2.0) · [Installation and verification guide](releases/v0.2.0.md) · [Latency results](#performance)
+[Download v0.2.0](https://github.com/AdityaaRavi/Tetherfinch/releases/tag/v0.2.0) · [Installation and verification guide](releases/v0.2.0.md) · [Latency results](#performance)
 
-**Upgrading from v0.1.0?** Quit older copies of LensBridge and replace the Mac app. Keep your Android app and approved OBS extension. The v0.2.0 release includes the unchanged v0.1.0 APK for new phones.
+**Upgrading from v0.1.0?** Quit the old Mac app before replacing it. Keep your Android app and approved OBS extension. The v0.2.0 release includes the unchanged v0.1.0 APK for new phones.
 
 ## What you can do
 
 | | Features |
 | --- | --- |
-| Connect | Carry video and controls over one USB data cable. No USB debugging, network, account or cloud service is required. LensBridge does not record footage. |
+| Connect | Carry video and controls over one USB data cable. No USB debugging, network, account or cloud service is required. Tetherfinch does not record footage. |
 | Start a call | Start manually, on Mac app launch, or when a video app requests the virtual camera. Leave the phone locked after setup. |
 | Position the phone | Preview locally, switch front and rear lenses, zoom on either device and black out the phone screen. |
 | Frame the shot | Rotate, mirror, change aspect ratio, fit or fill, crop, pan, tilt and recenter. Framing persists across launches. |
@@ -22,11 +24,11 @@ Use an Android phone as a **1080p30 USB webcam for macOS**. Position the phone w
 
 You need an Android 11+ phone with Android Open Accessory support, a USB data cable and macOS 14+. Initial USB detection supports selected Samsung and Google devices. We tested a Galaxy S20 FE (SM-G781V, Android 13) and an Apple M2 Mac with OBS Studio 32.2.2. The universal Mac build includes Intel support, which still needs hardware testing.
 
-1. **Install the apps.** Download the APK and universal ZIP from the [private release](https://github.com/AdityaaRavi/lensbridge/releases/tag/v0.2.0). Install the APK and grant camera access. Extract the ZIP and move LensBridge to Applications. These are development builds. The Mac app is ad-hoc signed and unnotarized. See the [setup guide](releases/v0.2.0.md) for verification and installation help.
-2. **Enable webcam output.** Install [OBS Studio](https://obsproject.com/download), approve its camera extension in macOS and quit OBS. LensBridge sends frames directly to the extension. You don't need an OBS scene or screen capture. You can use the LensBridge preview without OBS.
-3. **Connect one unlocked phone.** Open LensBridge on the Mac. If you connected the cable after launch, click **Connect USB**. Accept Android’s accessory prompt, open LensBridge on the phone and tap **Start USB**. Only connect to a trusted Mac. Android may ask again after reconnection.
-4. **Check the picture.** Click **Start camera** on the Mac. Once USB desk mode is ready, you can lock the phone. Open a video app such as Photo Booth and choose **OBS Virtual Camera**. Keep LensBridge open and select your microphone separately. LensBridge carries video only.
-5. **When finished, click Stop camera in LensBridge.** Closing the calling app can leave capture running because OBS also counts the publisher as a camera user. To end the USB session, tap **Stop desk mode** on Android or unplug the cable.
+1. **Install the apps.** Download the APK and universal ZIP from the [release page](https://github.com/AdityaaRavi/Tetherfinch/releases/tag/v0.2.0). Install the APK and grant camera access. Extract the ZIP and move Tetherfinch to Applications. These are development builds. The Mac app is ad-hoc signed and unnotarized. See the [setup guide](releases/v0.2.0.md) for verification and installation help.
+2. **Enable webcam output.** Install [OBS Studio](https://obsproject.com/download), approve its camera extension in macOS and quit OBS. Tetherfinch sends frames directly to the extension. You don't need an OBS scene or screen capture. You can use the Tetherfinch preview without OBS.
+3. **Connect one unlocked phone.** Open Tetherfinch on the Mac. If you connected the cable after launch, click **Connect USB**. Accept Android’s accessory prompt, open Tetherfinch on the phone and tap **Start USB**. Only connect to a trusted Mac. Android may ask again after reconnection.
+4. **Check the picture.** Click **Start camera** on the Mac. Once USB desk mode is ready, you can lock the phone. Open a video app such as Photo Booth and choose **OBS Virtual Camera**. Keep Tetherfinch open and select your microphone separately. Tetherfinch carries video only.
+5. **When finished, click Stop camera in Tetherfinch.** Closing the calling app can leave capture running because OBS also counts the publisher as a camera user. To end the USB session, tap **Stop desk mode** on Android or unplug the cable.
 
 ### Choose when capture starts
 
@@ -84,12 +86,12 @@ In a separate display test, median time from requesting a gray change on the Mac
 - **No USB prompt** — Unlock the phone, use a known data cable, disconnect other Android phones and click **Connect USB**. Reconnect if the phone changed USB modes.
 - **USB busy** — Quit older copies and test tools. The v0.2.0 host and benchmark use a per-user lock to prevent competing sessions.
 - **OBS logo** — Allow a few seconds for startup. Check the Mac preview, quit OBS, verify its extension is enabled and reopen the calling app. The direct connection depends on the OBS version.
-- **Camera stays on** — Click **Stop camera** after the call. LensBridge keeps the OBS connection open during capture to avoid flashes of the idle screen.
+- **Camera stays on** — Click **Stop camera** after the call. Tetherfinch keeps the OBS connection open during capture to avoid flashes of the idle screen.
 - **60 fps** — The normal app uses 30 fps. Experimental high-speed sessions on the S20 FE delivered black frames despite a 60 fps packet rate.
 
 ## Coming, eventually
 
-- **A native Mac webcam.** Select LensBridge directly in video apps without installing the OBS camera extension.
+- **A native Mac webcam.** Select Tetherfinch directly in video apps without installing the OBS camera extension.
 - **4K and 60 fps.** Add higher resolution and higher frame rates on devices that support them.
 - **Automatic rotation and tilt.** Use the phone’s orientation to rotate the feed and level the shot as you reposition it.
 - **iPhone support, if the APIs allow it.** Yes, Continuity Camera exists. I still want to dial in zoom, exposure and color from my Mac. Whether Apple’s iPhone APIs give us enough control to pull that off remains an open question.
@@ -102,4 +104,4 @@ With Xcode, Android SDK 34 and a supported JDK installed, run `make verify` from
 
 ## License
 
-LensBridge uses the [Sustainable Use License (SUL) v1.0](LICENSE.md). You can use and modify LensBridge for personal, non-commercial or internal business purposes. Distribution must be free of charge and for non-commercial purposes. See the license for the full terms, including notice requirements.
+Tetherfinch uses the [Sustainable Use License (SUL) v1.0](LICENSE.md). You can use and modify Tetherfinch for personal, non-commercial or internal business purposes. Distribution must be free of charge and for non-commercial purposes. See the license for the full terms, including notice requirements.

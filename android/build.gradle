@@ -3,7 +3,7 @@ plugins {
     id 'org.jetbrains.kotlin.android' version '1.9.22'
 }
 android {
-    namespace 'dev.lensbridge'
+    namespace 'dev.tetherfinch'
     compileSdk 34
     defaultConfig {
         minSdk 30

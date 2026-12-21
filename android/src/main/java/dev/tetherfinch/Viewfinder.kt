@@ -1,4 +1,4 @@
-package dev.lensbridge
+package dev.tetherfinch
 
 import android.graphics.*
 import android.media.Image
@@ -32,7 +32,7 @@ class Viewfinder(val lens: Lens) {
                 if (image.timestamp - last < 60_000_000) return@use
                 last = image.timestamp
                 val bitmap = convert(image) ?: return@use
-                if (++frames == 10) Log.i("LensBridge","Preview ${lens.id} ${size.width}x${size.height}")
+                if (++frames == 10) Log.i("Tetherfinch","Preview ${lens.id} ${size.width}x${size.height}")
                 if (!closed) target(bitmap,lens)
             }
         },h)
