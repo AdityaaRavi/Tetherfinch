@@ -44,3 +44,9 @@ LensBridge checks for its native camera first. The second option uses OBS Studio
 The Mac negotiates Android Open Accessory via IOKit and opens only the accessory bulk interface. Each command has a 16-byte ASCII session tag, a space and a command. `begin` opens a stream, `ping` maintains it, and `end` releases capture. Android stops an abandoned stream after roughly five seconds without commands. Each return transfer carries the tag and a big-endian 16-bit payload length followed by at most 16,366 bytes. Short USB writes ending on a packet boundary include a padding byte. Session tags discard old data and do not authenticate the peer.
 
 The same inner protocol also runs over an optional ADB shell-only socket. The ASCII greeting contains LB1, min and max zoom, min and max exposure indices, EV step and AE lock capability. The receiver sends newline-delimited commands `start` and `set <zoom> <index> <lock 0|1>`. An optional `sync <index> <lock>` command requests phone control updates. A zero-length packet then introduces an ASCII greeting line with the current zoom appended, allowing lens and zoom changes without reconnecting. Each video packet has a big-endian 32-bit length and one Annex B H.264 encoder buffer. Disconnect stops capture.
+
+## Releases
+
+[Download v0.1.0 and read setup instructions](https://github.com/AdityaaRavi/lensbridge/releases/tag/v0.1.0) or read the [local setup guide](releases/v0.1.0.md).
+
+Tags follow `vMAJOR.MINOR.PATCH`. Reserve major versions for very large changes, increment minor for most features and changes, and increment patch for bug fixes. Reset lower components to zero when a higher component changes.
