@@ -30,7 +30,7 @@ def bundle(path, executable, identifier, kind, extras):
         extras["CFBundleIconFile"] = "Tetherfinch.icns"
     plist(folder / "Info.plist", dict(
         CFBundleIdentifier=identifier, CFBundleName=executable, CFBundleExecutable=executable,
-        CFBundleVersion=os.getenv("BUILD_NUMBER", "5"), CFBundleShortVersionString="0.2.0",
+        CFBundleVersion=os.getenv("BUILD_NUMBER", "6"), CFBundleShortVersionString="0.3.0",
         CFBundlePackageType=kind, CFBundleInfoDictionaryVersion="6.0",
         LSMinimumSystemVersion="14.0", **extras))
     profile = folder / "embedded.provisionprofile"
@@ -46,6 +46,7 @@ def bundle(path, executable, identifier, kind, extras):
     if path == app:
         entitlements["com.apple.security.application-groups"] = [mach]
         entitlements["com.apple.developer.system-extension.install"] = True
+        entitlements["com.apple.security.device.camera"] = True
         entitlements["com.apple.security.device.usb"] = True
     else:
         entitlements["com.apple.security.app-sandbox"] = True

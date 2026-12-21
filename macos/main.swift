@@ -175,7 +175,7 @@ if CommandLine.arguments.contains("--check-preview") {
         }
     }
     model.installer.status = { model.virtualStatus = $0 }
-    if port == 0 && Bundle.main.bundleIdentifier == "dev.tetherfinch.usb" {
+    if model.source == .android && port == 0 && Bundle.main.bundleIdentifier == "dev.tetherfinch.usb" {
         do { try DirectUSB.prepare() } catch { model.state = error.localizedDescription }
     }
     model.poll()

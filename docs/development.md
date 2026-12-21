@@ -2,12 +2,17 @@
 
 [User guide](../README.md) · [Wire protocol](#wire-protocol) · [Native camera extension](#native-camera-extension)
 
+## Branches
+
+Start work on `develop` and target it with pull requests. The default branch, `main`, represents the live release. When shipping, verify the release candidate, promote it to `main`, then tag and publish the same commit. Merge any release-only changes back into `develop`.
+
 ## How frames reach a call
 
 1. Android’s [CaptureService](../android/src/main/java/dev/tetherfinch/CaptureService.kt) owns the active camera session. Camera2 supplies frames to the H.264 encoder. The phone viewfinder can also run locally without a Mac stream.
 2. The Mac [USB adapter](../usb/accessory.c) negotiates accessory mode. [DirectUSB](../macos/DirectUSB.swift) manages session tags and heartbeats. [Receiver](../macos/Video.swift) validates lens capabilities and converts Annex B packets to Core Media samples.
-3. [Monitor](../macos/Monitor.swift) coordinates camera demand, connection lifetime and preview state. It decodes and renders on a worker queue. A generation counter prevents a stopped session from updating its replacement.
-4. [PicturePipeline](../macos/Framing.swift) applies [lighting adjustments](../macos/Lighting.swift) before framing. The edited sample goes to the [virtual camera](../macos/VirtualCamera.swift). Original and split comparisons render a separate sample for the local preview only.
+3. For iPhone, [ContinuityInput](../macos/Continuity.swift) discovers only AVFoundation Continuity Camera devices. It requests video access when starting, prefers 1080p30 and hands the latest uncompressed frame to the renderer. A slow renderer skips superseded frames. Stop wakes a blocked reader and the capture worker tears down the session.
+4. [Monitor](../macos/Monitor.swift) coordinates camera demand, connection lifetime and preview state. It decodes and renders on a worker queue. A generation counter prevents a stopped session from updating its replacement.
+5. [PicturePipeline](../macos/Framing.swift) applies [lighting adjustments](../macos/Lighting.swift) before framing. The edited sample goes to the [virtual camera](../macos/VirtualCamera.swift). Original and split comparisons render a separate sample for the local preview only.
 
 Keep preview decorations and comparison modes out of the published sample. For OBS, preserve explicit stop behavior. Device-wide activity includes the publisher, so inferring that a call ended from that signal can interrupt a live feed.
 
@@ -29,7 +34,11 @@ From the repository root, run `make verify` to build both apps, run the Mac test
 
 ### Hardware checks
 
-Quit all copies of Tetherfinch before running tests that use the phone. Connect one supported phone, enable USB desk mode and point it at a well-lit scene. Leave OBS Studio closed. Run each check separately.
+Quit all copies of Tetherfinch before running tests that use a phone. Point the camera at a well-lit scene. Leave OBS Studio closed. Run each check separately.
+
+For iPhone, [prepare Continuity Camera](../README.md#iphone-via-continuity-camera). Run `make direct` and open the built app once to grant camera access. Quit it, then run `open -W build/direct/Tetherfinch.app --args --iphone --check-preview` for two live cycles or `tests/virtual.sh --iphone` to check automatic activation and OBS output. The test uses the bundled host so macOS can read the Continuity Camera declaration. To inspect preview statistics, add `--stdout "$PWD/build/iphone-preview.log"` before the app path.
+
+For Android, connect the phone and enable USB desk mode.
 
 - Run `make preview` after changing the decoder, image pipeline or preview. Test both camera orientations and confirm that saved settings survive relaunch.
 - Run `tests/virtual.sh` after changes to demand or publishing. The test compares sparse brightness samples and flags the known OBS 32.2.2 idle pattern after video starts. This is a heuristic. Confirm suspected dropouts in a real video app.

@@ -123,3 +123,36 @@ for invalid in [
     precondition((try? CameraControls(line: invalid, report: true)) == nil)
 }
 print("Camera greeting and lens change checks passed")
+
+// Discovery may change order when Wi-Fi and USB devices appear and disappear.
+let phoneA = PhoneChoice(id: "a", name: "iPhone")
+let phoneB = PhoneChoice(id: "b", name: "iPhone")
+precondition(PhoneChoice.selected(in: [], preferred: "") == nil)
+precondition(PhoneChoice.selected(in: [phoneA], preferred: "") == phoneA)
+precondition(PhoneChoice.selected(in: [phoneA, phoneB], preferred: "") == nil)
+precondition(PhoneChoice.selected(in: [phoneB, phoneA], preferred: "a") == phoneA)
+precondition(PhoneChoice.selected(in: [phoneB], preferred: "a") == nil)
+precondition(CameraSource.android.layoutKey != CameraSource.iphone.layoutKey)
+
+let inbox = LatestFrame()
+let first = try pipeline.render(input, .zero, Framing())!
+let second = try pipeline.render(input, CMTime(value: 1, timescale: 30), Framing())!
+inbox.offer(first)
+inbox.offer(second)
+let latest = try inbox.take(timeout: 0.1)
+precondition(latest === second)
+do {
+    _ = try inbox.take(timeout: 0.01)
+    fatalError("Expected a timeout")
+} catch ContinuityError.stalled {}
+DispatchQueue.global().asyncAfter(deadline: .now() + 0.01) { inbox.cancel() }
+do {
+    _ = try inbox.take(timeout: 1)
+    fatalError("Stop should interrupt a waiting reader")
+} catch Failure.disconnected {}
+inbox.offer(first)
+do {
+    _ = try inbox.take(timeout: 0)
+    fatalError("A stopped session accepted another sample")
+} catch Failure.disconnected {}
+print("Continuity selection, frame replacement, timeout and cancellation passed")
