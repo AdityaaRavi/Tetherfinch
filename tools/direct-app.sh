@@ -15,8 +15,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>Tetherfinch</string>
 <key>CFBundleExecutable</key><string>Tetherfinch</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>5</string>
-<key>CFBundleShortVersionString</key><string>0.2.0</string>
+<key>CFBundleVersion</key><string>6</string>
+<key>CFBundleShortVersionString</key><string>0.3.0</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSCameraUseContinuityCameraDeviceType</key><true/>
 <key>NSCameraUsageDescription</key><string>Use your iPhone’s Continuity Camera for live preview and virtual webcam output.</string>
