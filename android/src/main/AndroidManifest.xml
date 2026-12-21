@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <application android:label="LensBridge" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false">
+        <activity android:name=".Desk" android:configChanges="orientation|screenSize" android:exported="true" android:permission="android.permission.DUMP">
+        </activity>
+    </application>
+</manifest>
