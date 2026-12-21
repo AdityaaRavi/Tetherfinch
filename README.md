@@ -87,6 +87,13 @@ In a separate display test, median time from requesting a gray change on the Mac
 - **Camera stays on** — Click **Stop camera** after the call. LensBridge keeps the OBS connection open during capture to avoid flashes of the idle screen.
 - **60 fps** — The normal app uses 30 fps. Experimental high-speed sessions on the S20 FE delivered black frames despite a 60 fps packet rate.
 
+## Coming, eventually
+
+- **A native Mac webcam.** Select LensBridge directly in video apps without installing the OBS camera extension.
+- **4K and 60 fps.** Add higher resolution and higher frame rates on devices that support them.
+- **Automatic rotation and tilt.** Use the phone’s orientation to rotate the feed and level the shot as you reposition it.
+- **iPhone support, if the APIs allow it.** Yes, Continuity Camera exists. I still want to dial in zoom, exposure and color from my Mac. Whether Apple’s iPhone APIs give us enough control to pull that off remains an open question.
+
 ## Development
 
 See the [developer guide](docs/development.md) for the architecture, build requirements, USB protocol, hardware tests and benchmark instructions. The [native camera extension](docs/development.md#native-camera-extension) is experimental and requires Apple provisioning. The downloadable build uses the OBS extension.
