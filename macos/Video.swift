@@ -42,7 +42,8 @@ final class Receiver {
         guard recv(fd, &data, n, MSG_WAITALL) == n else { throw Failure.disconnected }
         return data
     }
-    func hello() throws -> [String] {
+    var controls: (([String]) -> Void)?
+    func hello(count: Int = 7) throws -> [String] {
         var line = [UInt8]()
         while line.count < 256 {
             let byte = try readBytes(1)[0]
@@ -50,13 +51,18 @@ final class Receiver {
             line.append(byte)
         }
         let fields = String(decoding: line, as: UTF8.self).components(separatedBy: " ")
-        guard fields.count == 7, fields.first == "LB1" else { throw Failure.malformed }
+        guard fields.count == count, fields.first == "LB1" else { throw Failure.malformed }
         return fields
     }
 
     // One MediaCodec access unit per packet. Convert Annex B to AVCC.
     func next() throws -> CMSampleBuffer? {
         let size = try readBytes(4).reduce(0) { ($0 << 8) | Int($1) }
+        if size == 0 {
+            let state = try hello(count:8)
+            controls?(state)
+            return nil
+        }
         let bytes = try readBytes(size)
         var start = 0, zeros = 0
         var frame = Data()

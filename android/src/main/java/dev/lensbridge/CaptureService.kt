@@ -11,14 +11,56 @@ import android.net.LocalSocket
 import android.os.*
 import android.util.Log
 import android.view.*
-import android.widget.TextView
+import android.graphics.Bitmap
 import java.io.DataOutputStream
 import kotlin.concurrent.thread
 
 class CaptureService : Service() {
     companion object {
+        @Volatile var viewer: ((Bitmap,Lens)->Unit)? = null
+        @Volatile var current: CaptureService? = null
         @Volatile var running = false
         @Volatile var live = false
+    }
+    val choices by lazy { lenses(getSystemService(CameraManager::class.java)) }
+    @Volatile var selected = -1
+    @Volatile var magnification = 1f
+    @Volatile var unavailable: String? = null
+    val localOnly get() = active?.socket == null && active != null
+
+    fun select(index: Int) {
+        if (index !in choices.indices || index == selected) return
+        selected = index
+        magnification = 1f
+        active?.apply { h.post { switch(index) } }
+    }
+
+    fun zoomTo(value: Float) {
+        magnification = choices[selected].range.clamp(value)
+        active?.apply { h.post {
+            if (!stopped) try {
+                ratio = zoom.clamp(magnification)
+                update()
+                report()
+            } catch (e:Exception) { fail(e) }
+        } }
+    }
+
+    fun localPreview(enable: Boolean) {
+        val listener = server ?: return
+        synchronized(listener) {
+            if (!enable && localOnly) {
+                active?.stop()
+                active = null
+                show(false)
+            } else if (enable && active == null) {
+                val preview = Session(null)
+                active = preview
+                preview.h.post {
+                    try { preview.startCamera() } catch (e:Exception) { preview.fail(e) }
+                }
+            }
+        }
     }
     private var server: LocalServerSocket? = null
     @Volatile private var active: Session? = null
@@ -50,7 +92,10 @@ class CaptureService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel("desk","USB camera",NotificationManager.IMPORTANCE_LOW))
         show(false)
+        selected = choices.indexOfFirst { it.name == "Main" }.coerceAtLeast(0)
+        current = this
         running = true
+        Log.i("LensBridge","Available: " + choices.joinToString { it.name + "=" + it.id })
         val listener = LocalServerSocket("lensbridge.$key")
         server = listener
         thread {
@@ -62,6 +107,7 @@ class CaptureService : Service() {
                         val session = Session(socket)
                         synchronized(listener) {
                             if (server !== listener) return@thread
+                            active?.stop()
                             active = session
                         }
                         try { session.run() } catch (e: Exception) {
@@ -79,6 +125,7 @@ class CaptureService : Service() {
     }
 
     override fun onDestroy() {
+        current = null
         running = false
         live = false
         server?.let {
@@ -90,15 +137,26 @@ class CaptureService : Service() {
         }
         super.onDestroy()
     }
-    private inner class Session(val socket: LocalSocket) {
+    private inner class Session(val socket: LocalSocket?) {
         val worker = HandlerThread("Capture").apply { start() }
         val h = Handler(worker.looper)
         val manager = getSystemService(CameraManager::class.java)
-        val id = manager.cameraIdList.first { manager.getCameraCharacteristics(it)[C.LENS_FACING] == C.LENS_FACING_BACK }
-        val caps = manager.getCameraCharacteristics(id)
-        val zoom = caps[C.CONTROL_ZOOM_RATIO_RANGE]!!
-        val ev = caps[C.CONTROL_AE_COMPENSATION_RANGE]!!
-        val output = DataOutputStream(socket.outputStream)
+        var lens = choices[selected]
+        val id get() = lens.id
+        val caps get() = lens.caps
+        val zoom get() = lens.range
+        val ev get() = caps[C.CONTROL_AE_COMPENSATION_RANGE]!!
+        val output = socket?.let { DataOutputStream(it.outputStream) }
+        var viewfinder: Viewfinder? = null
+        var version = 0
+        var syncControls = false
+        fun info() = "LB1 ${zoom.lower} ${zoom.upper} ${ev.lower} ${ev.upper} ${caps[C.CONTROL_AE_COMPENSATION_STEP]?.toFloat()} ${caps[C.CONTROL_AE_LOCK_AVAILABLE]}"
+        fun report() {
+            if (syncControls && output != null) synchronized(output) {
+                output.writeInt(0)
+                output.writeBytes("${info()} $ratio\n")
+            }
+        }
         var device: CameraDevice? = null
         var codec: MediaCodec? = null
         var bridge: TextureBridge? = null
@@ -106,23 +164,28 @@ class CaptureService : Service() {
         var capture: CameraCaptureSession? = null
         var fps = 30
         var highSpeed = false
-        var ratio = 1f
+        var ratio = magnification
         var bias = 0
         var lock = false
         @Volatile var stopped = false
 
         fun run() {
-            val info = "LB1 ${zoom.lower} ${zoom.upper} ${ev.lower} ${ev.upper} ${caps[C.CONTROL_AE_COMPENSATION_STEP]?.toFloat()} ${caps[C.CONTROL_AE_LOCK_AVAILABLE]}"
-            Log.i("LensBridge", "Camera $id $info")
-            output.writeBytes("$info\n")
-            socket.inputStream.bufferedReader().forEachLine { line ->
+            output!!.writeBytes("${info()}\n")
+            socket!!.inputStream.bufferedReader().forEachLine { line ->
                 val args = line.split(" ")
                 h.post {
                     if (!stopped) try {
                         when (args.first()) {
+                            "sync" -> {
+                                syncControls = true
+                                bias = ev.clamp(args.getOrNull(1)?.toIntOrNull() ?: 0)
+                                lock = args.getOrNull(2) == "1"
+                                report()
+                            }
                             "start" -> open(args.getOrNull(1) == "60")
                             "set" -> {
                                 ratio = zoom.clamp(args[1].toFloat())
+                                magnification = ratio
                                 bias = ev.clamp(args[2].toInt())
                                 lock = args[3] == "1"
                                 update()
@@ -173,31 +236,72 @@ class CaptureService : Service() {
                         encoder.releaseOutputBuffer(index,false)
                         if (data.isNotEmpty()) {
                             if (frames++ % 120 == 0) Log.i("LensBridge","Encoded $frames size=${data.size}")
-                            output.writeInt(data.size)
-                            output.write(data)
+                            synchronized(output!!) {
+                                output.writeInt(data.size)
+                                output.write(data)
+                            }
                         }
                     }
                 } catch (e: Exception) { if (!stopped) fail(e) }
             }
+            try { startCamera() } catch (e: Exception) { recover(e) }
+        }
+
+        fun switch(index: Int) {
+            if (stopped || selected != index || lens.id == choices[index].id) return
+            version++
+            capture?.close()
+            capture = null
+            device?.close()
+            device = null
+            viewfinder?.close()
+            viewfinder = null
+            lens = choices[index]
+            ratio = magnification
+            bias = ev.clamp(bias)
+            try {
+                report()
+                if (codec != null || socket == null) startCamera()
+            } catch (e:Exception) { recover(e) }
+        }
+
+        fun recover(e:Exception) {
+            val main = choices.indexOfFirst { it.name == "Main" }
+            if (main < 0 || lens == choices[main]) return fail(e)
+            Log.w("LensBridge","Lens $id unavailable",e)
+            unavailable = id
+            selected = main
+            magnification = 1f
+            switch(main)
+        }
+
+        @Suppress("MissingPermission")
+        fun startCamera() {
+            if (stopped) return
+            val ticket = ++version
+            if (!highSpeed) viewfinder = Viewfinder(lens)
+            Log.i("LensBridge","Opening $id")
             manager.openCamera(id, object : CameraDevice.StateCallback() {
                 override fun onOpened(camera: CameraDevice) {
-                    if (stopped) return camera.close()
+                    if (stopped || ticket != version) return camera.close()
                     device = camera
                     try {
                         val callback = object : CameraCaptureSession.StateCallback() {
                             override fun onConfigured(session: CameraCaptureSession) {
-                                if (stopped) return session.close()
+                                if (stopped || ticket != version) return session.close()
                                 capture = session
                                 try { update() } catch (e: Exception) { fail(e) }
                             }
-                            override fun onConfigureFailed(session: CameraCaptureSession) = fail(Exception("Configuration failed"))
+                            override fun onConfigureFailed(session: CameraCaptureSession) {
+                                if (!stopped && ticket == version) recover(Exception("Configuration failed"))
+                            }
                         }
                         if (highSpeed) camera.createConstrainedHighSpeedCaptureSession(listOf(bridge!!.camera),callback,h)
-                        else camera.createCaptureSession(listOf(surface!!), callback, h)
+                        else camera.createCaptureSession(listOfNotNull(surface,viewfinder?.surface), callback, h)
                     } catch (e: Exception) { fail(e) }
                 }
-                override fun onDisconnected(camera: CameraDevice) { camera.close(); stop() }
-                override fun onError(camera: CameraDevice, error: Int) { camera.close(); fail(Exception("Camera $error")) }
+                override fun onDisconnected(camera: CameraDevice) { camera.close(); if (ticket == version) stop() }
+                override fun onError(camera: CameraDevice, error: Int) { camera.close(); if (!stopped && ticket == version) recover(Exception("Camera $error")) }
             }, h)
             mainExecutor.execute { if (active === this && !stopped) show(true) }
         }
@@ -205,7 +309,8 @@ class CaptureService : Service() {
         fun update() {
             val session = capture ?: return
             val request = device!!.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
-                addTarget(bridge?.camera ?: surface!!)
+                (bridge?.camera ?: surface)?.let { addTarget(it) }
+                viewfinder?.let { addTarget(it.surface) }
                 if (highSpeed) {
                     set(R.CONTROL_VIDEO_STABILIZATION_MODE, R.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
                     set(R.LENS_OPTICAL_STABILIZATION_MODE, R.LENS_OPTICAL_STABILIZATION_MODE_OFF)
@@ -214,7 +319,9 @@ class CaptureService : Service() {
                 set(R.CONTROL_AE_EXPOSURE_COMPENSATION, bias)
                 if (caps[C.CONTROL_AE_LOCK_AVAILABLE] == true) set(R.CONTROL_AE_LOCK, lock)
                 val rate = if (highSpeed) 120 else fps
-                set(R.CONTROL_AE_TARGET_FPS_RANGE,android.util.Range(rate,rate))
+                val range = android.util.Range(rate,rate)
+                if (highSpeed || range in caps[C.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES].orEmpty())
+                    set(R.CONTROL_AE_TARGET_FPS_RANGE,range)
             }
             if (session is CameraConstrainedHighSpeedCaptureSession) {
                 session.setRepeatingBurst(session.createHighSpeedRequestList(request.build()),null,h)
@@ -226,11 +333,15 @@ class CaptureService : Service() {
         @Synchronized fun stop() {
             if (stopped) return
             stopped = true
-            runCatching { socket.shutdownInput() }
-            runCatching { socket.shutdownOutput() }
+            if (socket == null) mainExecutor.execute {
+                if (active === this && current === this@CaptureService) { active = null; show(false) }
+            }
+            runCatching { socket?.shutdownInput() }
+            runCatching { socket?.shutdownOutput() }
             h.post {
                 capture?.close()
                 device?.close()
+                viewfinder?.close()
                 bridge?.close()
                 codec?.release()
                 surface?.release()

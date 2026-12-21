@@ -11,7 +11,12 @@ A native Android rear camera and SwiftUI preview for macOS. The desk setup uses 
 
 ## Phone controls
 
-The LensBridge icon opens the Android controls. The app hides its controls and system bars after six seconds of desk mode. Tap to reveal the controls. Stop desk mode ends the camera service. The phone can restart that service for the existing Mac connection. Start a fresh connection from the Mac if it has quit. Android controls lock-screen notifications, camera indicators and Always On Display independently of the app.
+Open LensBridge on the phone to see the live camera before Mac-side rotation, cropping and mirroring. The local front preview is mirrored. While the Mac stream is idle, tap **Preview** to position the phone without publishing video. A Mac camera request takes over from that preview.
+
+- Choose **Ultra**, **Main**, or **Front**. Each lens starts at 1×. The Galaxy SM-G781V rejects both telephoto IDs through Camera2, so **3× digital** zooms the main sensor. On devices exposing a compatible telephoto lens, the app offers **Tele** instead.
+- Use the zoom slider on either device. Tap **1×** to reset. Zoom is relative to the selected lens.
+- **Blackout** hides the controls and viewfinder until you tap the screen. The six-second timer is gone. The normal screen timeout applies. A phone-only preview closes when the phone locks. Once desk mode is armed, the Mac can start a new stream while the phone is locked. A fresh desk session still requires an unlocked phone.
+- **Stop desk mode** ends the camera service. The phone can restart that service for the existing Mac connection. Start a fresh connection from the Mac if it has quit. Android controls lock-screen notifications, camera indicators and Always On Display independently of the app.
 
 ## Virtual camera
 
@@ -33,4 +38,4 @@ LensBridge checks for its native camera first. The second option uses OBS Studio
 
 ## Wire protocol
 
-ADB forwards to a per-launch abstract Unix socket. The phone checks shell UID. The ASCII greeting contains LB1, min and max zoom, min and max exposure indices, EV step and AE lock capability. The receiver sends newline-delimited commands `start` and `set <zoom> <index> <lock 0|1>`. Each packet has a big-endian 32-bit length and one Annex B H.264 encoder buffer. Disconnect stops capture.
+ADB forwards to a per-launch abstract Unix socket. The phone checks shell UID. The ASCII greeting contains LB1, min and max zoom, min and max exposure indices, EV step and AE lock capability. The receiver sends newline-delimited commands `start` and `set <zoom> <index> <lock 0|1>`. An optional `sync <index> <lock>` command requests phone control updates. A zero-length packet then introduces an ASCII greeting line with the current zoom appended, allowing lens and zoom changes without reconnecting. Each video packet has a big-endian 32-bit length and one Annex B H.264 encoder buffer. Disconnect stops capture.

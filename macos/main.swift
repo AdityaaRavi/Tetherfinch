@@ -131,6 +131,21 @@ final class Monitor: ObservableObject {
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             do {
                 let stream = try Receiver(port: port)
+                stream.controls = { [weak self] fields in
+                    guard let low = Double(fields[1]),let high = Double(fields[2]),low <= high,
+                          let minEV = Double(fields[3]),let maxEV = Double(fields[4]),minEV <= maxEV,
+                          let step = Double(fields[5]),let value = Double(fields[7]),
+                          (low...high).contains(value) else { return }
+                    DispatchQueue.main.async {
+                        guard let self, self.generation == token else { return }
+                        self.limits = low...high
+                        self.steps = minEV...maxEV
+                        self.increment = step
+                        self.canLock = fields[6] == "true"
+                        self.zoom = value
+                        self.exposure = min(max(self.exposure,minEV),maxEV)
+                    }
+                }
                 let info = try stream.hello()
                 guard let low = Double(info[1]), let high = Double(info[2]), low <= 1, high >= 1,
                       let minEV = Double(info[3]), let maxEV = Double(info[4]), minEV <= 0, maxEV >= 0,
@@ -142,7 +157,7 @@ final class Monitor: ObservableObject {
                     increment = step
                     canLock = info[6] == "true"
                     link = stream
-                    update()
+                    stream.send("sync \(Int(exposure)) \(locked ? 1 : 0)")
                     stream.send(highRate ? "start 60" : "start")
                 }
                 let pipeline = try PicturePipeline()
@@ -278,7 +293,7 @@ struct DeskView: View {
             Grid(horizontalSpacing: 20, verticalSpacing: 14) {
                 GridRow {
                     Text("Zoom").gridColumnAlignment(.leading)
-                    Slider(value: $model.zoom, in: model.limits, step: 0.05)
+                    Slider(value: Binding(get: { model.zoom },set: { model.zoom = $0; model.update() }), in: model.limits, step: 0.05)
                     Text(String(format: "%.2f×", model.zoom)).gridColumnAlignment(.trailing)
                 }
                 GridRow {
@@ -289,14 +304,14 @@ struct DeskView: View {
             }.monospacedDigit().disabled(model.state != "Live")
             HStack {
                 Toggle("Lock exposure", isOn: $model.locked).disabled(!model.canLock || model.state != "Live")
-                Button("Reset") { model.zoom = 1; model.exposure = 0; model.locked = false; model.framing = Framing() }
+                Button("Reset") { model.zoom = 1; model.update(); model.exposure = 0; model.locked = false; model.framing = Framing() }
                 Spacer()
                 Button(model.connected ? "Stop camera" : "Start camera") {
                     if model.connected { model.stop() } else { model.start() }
                 }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
         }.padding(24).tint(.mint).preferredColorScheme(.dark)
-            .onChange(of: model.zoom) { model.update() }
+
             .onChange(of: model.exposure) { model.update() }
             .onChange(of: model.locked) { model.update() }
     }
