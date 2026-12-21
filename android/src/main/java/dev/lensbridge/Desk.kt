@@ -93,8 +93,11 @@ class Desk : Activity() {
         val output = DataOutputStream(socket.outputStream)
         var device: CameraDevice? = null
         var codec: MediaCodec? = null
+        var bridge: TextureBridge? = null
         var surface: Surface? = null
         var capture: CameraCaptureSession? = null
+        var fps = 30
+        var highSpeed = false
         var ratio = 1f
         var bias = 0
         var lock = false
@@ -109,7 +112,7 @@ class Desk : Activity() {
                 h.post {
                     if (!stopped) try {
                         when (args.first()) {
-                            "start" -> open()
+                            "start" -> open(args.getOrNull(1) == "60")
                             "set" -> {
                                 ratio = zoom.clamp(args[1].toFloat())
                                 bias = ev.clamp(args[2].toInt())
@@ -123,22 +126,36 @@ class Desk : Activity() {
         }
 
         @Suppress("MissingPermission")
-        fun open() {
+        fun open(fast: Boolean) {
             if (codec != null) return
-            val format = MediaFormat.createVideoFormat("video/avc",1920,1080).apply {
+            val regular = caps[C.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES].orEmpty()
+            val fixed60 = android.util.Range(60,60) in regular
+            val map = caps[C.SCALER_STREAM_CONFIGURATION_MAP]!!
+            val size = android.util.Size(1920,1080)
+            highSpeed = fast && !fixed60 && size in map.highSpeedVideoSizes &&
+                android.util.Range(120,120) in map.getHighSpeedVideoFpsRangesFor(size)
+            fps = if (fast && (fixed60 || highSpeed)) 60 else 30
+            Log.i("LensBridge","Target $fps highSpeed=$highSpeed")
+            val target = if (highSpeed) size else android.util.Size(1920,1080)
+            val format = MediaFormat.createVideoFormat("video/avc",target.width,target.height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, 18000000)
-                setInteger(MediaFormat.KEY_FRAME_RATE, 30)
+                setInteger(MediaFormat.KEY_BIT_RATE, if (fps == 60) 30000000 else 18000000)
+                setInteger(MediaFormat.KEY_FRAME_RATE, fps)
+                if (highSpeed) setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER,60f)
+
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
                 setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
             }
             val encoder = MediaCodec.createEncoderByType("video/avc")
             codec = encoder
+            Log.i("LensBridge","Encoder ${encoder.name}")
             encoder.configure(format,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE)
             surface = encoder.createInputSurface()
             encoder.start()
+            if (highSpeed) bridge = TextureBridge(surface!!,h)
             thread {
                 val meta = MediaCodec.BufferInfo()
+                var frames = 0
                 try {
                     while (!stopped) {
                         val index = encoder.dequeueOutputBuffer(meta, 20000)
@@ -147,6 +164,7 @@ class Desk : Activity() {
                         encoder.getOutputBuffer(index)!!.get(data)
                         encoder.releaseOutputBuffer(index,false)
                         if (data.isNotEmpty()) {
+                            if (frames++ % 120 == 0) Log.i("LensBridge","Encoded $frames size=${data.size}")
                             output.writeInt(data.size)
                             output.write(data)
                         }
@@ -158,14 +176,16 @@ class Desk : Activity() {
                     if (stopped) return camera.close()
                     device = camera
                     try {
-                        camera.createCaptureSession(listOf(surface!!), object : CameraCaptureSession.StateCallback() {
+                        val callback = object : CameraCaptureSession.StateCallback() {
                             override fun onConfigured(session: CameraCaptureSession) {
                                 if (stopped) return session.close()
                                 capture = session
                                 try { update() } catch (e: Exception) { fail(e) }
                             }
                             override fun onConfigureFailed(session: CameraCaptureSession) = fail(Exception("Configuration failed"))
-                        }, h)
+                        }
+                        if (highSpeed) camera.createConstrainedHighSpeedCaptureSession(listOf(bridge!!.camera),callback,h)
+                        else camera.createCaptureSession(listOf(surface!!), callback, h)
                     } catch (e: Exception) { fail(e) }
                 }
                 override fun onDisconnected(camera: CameraDevice) { camera.close(); stop() }
@@ -177,15 +197,20 @@ class Desk : Activity() {
         fun update() {
             val session = capture ?: return
             val request = device!!.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
-                addTarget(surface!!)
+                addTarget(bridge?.camera ?: surface!!)
+                if (highSpeed) {
+                    set(R.CONTROL_VIDEO_STABILIZATION_MODE, R.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
+                    set(R.LENS_OPTICAL_STABILIZATION_MODE, R.LENS_OPTICAL_STABILIZATION_MODE_OFF)
+                }
                 set(R.CONTROL_ZOOM_RATIO, ratio)
                 set(R.CONTROL_AE_EXPOSURE_COMPENSATION, bias)
                 if (caps[C.CONTROL_AE_LOCK_AVAILABLE] == true) set(R.CONTROL_AE_LOCK, lock)
-                caps[C.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES]?.firstOrNull {
-                    it.lower == 30 && it.upper == 30
-                }?.let { set(R.CONTROL_AE_TARGET_FPS_RANGE,it) }
+                val rate = if (highSpeed) 120 else fps
+                set(R.CONTROL_AE_TARGET_FPS_RANGE,android.util.Range(rate,rate))
             }
-            session.setRepeatingRequest(request.build(),null,h)
+            if (session is CameraConstrainedHighSpeedCaptureSession) {
+                session.setRepeatingBurst(session.createHighSpeedRequestList(request.build()),null,h)
+            } else session.setRepeatingRequest(request.build(),null,h)
             Log.i("LensBridge","Requested zoom=$ratio exposure=$bias lock=$lock")
         }
 
@@ -198,6 +223,7 @@ class Desk : Activity() {
             h.post {
                 capture?.close()
                 device?.close()
+                bridge?.close()
                 codec?.release()
                 surface?.release()
                 worker.quitSafely()

@@ -3,6 +3,10 @@ import VideoToolbox
 import AVFoundation
 
 signal(SIGPIPE, SIG_IGN)
+if CommandLine.arguments.contains("--probe") {
+    try VirtualCamera().probe()
+    exit(0)
+}
 guard CommandLine.arguments.count >= 2, let parsedPort = UInt16(CommandLine.arguments[1]) else {
     print("Use ./run.sh to connect the USB device")
     exit(1)
@@ -12,7 +16,7 @@ if CommandLine.arguments.contains("--test") {
     do {
         let stream = try Receiver(port: port)
         print(try stream.hello())
-        stream.send("start")
+        stream.send(CommandLine.arguments.contains("--60") ? "start 60" : "start")
         var decoder: VTDecompressionSession?
         var count = 0
         var start = 0.0
@@ -41,11 +45,56 @@ if CommandLine.arguments.contains("--test") {
 
 import SwiftUI
 final class Monitor: ObservableObject {
+    @Published var framing = (try? JSONDecoder().decode(Framing.self,from:UserDefaults.standard.data(forKey:"layout") ?? Data())) ?? Framing() {
+        didSet {
+            if !CommandLine.arguments.contains("--check-preview") {
+                UserDefaults.standard.set(try? JSONEncoder().encode(framing),forKey:"layout")
+            }
+        }
+    }
+    // Keep constrained capture behind an explicit diagnostic flag until verified on Samsung.
+    let fast = CommandLine.arguments.contains("--60")
+    let virtual = VirtualCamera()
+    let installer = Installer()
+    @Published var virtualStatus = "Checking camera extension…"
+    @Published var installed = false
+    @Published var launchLive = UserDefaults.standard.bool(forKey:"launchLive") {
+        didSet { UserDefaults.standard.set(launchLive,forKey:"launchLive") }
+    }
+    @Published var automatic = true
+    @Published var fallback = false
+    var measured = [Int]()
+    var requested = false
+    var autoStarted = false
+    var blocked = false
+
+    func demandChanged(_ live: Bool) {
+        requested = live
+        if !live {
+            blocked = false
+            virtual.close()
+            if autoStarted { stop() }
+        } else if automatic && !connected && !blocked {
+            autoStarted = true
+            start()
+        }
+    }
+    func poll() {
+        let live = virtual.demand()
+        if installed != (live != nil) { installed = live != nil }
+        let name = virtual.obs ? "OBS Virtual Camera" : "LensBridge Camera"
+        let label = live == nil ? "Camera extension unavailable" : name + (live == true ? " • active" : " • ready")
+        if virtualStatus != label && (live != nil || virtualStatus == "Checking camera extension…" || virtualStatus.contains("Camera")) {
+            virtualStatus = label
+        }
+        if (live == true) != requested { demandChanged(live == true) }
+    }
     @Published var state = "Ready"
     @Published var zoom = 1.0
     @Published var exposure = 0.0
     @Published var locked = false
     @Published var connected = false
+    @Published var inputHeight = 0
     @Published var fps = 0
     var limits = 1.0...8.0
     var steps = -20.0...20.0
@@ -60,6 +109,9 @@ final class Monitor: ObservableObject {
     }
 
     func stop(_ message: String = "Ready") {
+        blocked = requested
+        autoStarted = false
+        virtual.close()
         generation += 1
         link?.stop()
         link = nil
@@ -69,7 +121,9 @@ final class Monitor: ObservableObject {
         layer.sampleBufferRenderer.flush(removingDisplayedImage: true)
     }
 
-    func start() {
+    func start(retrying: Bool = false) {
+        fallback = retrying
+        let highRate = fast && !retrying && !CommandLine.arguments.contains("--check-virtual")
         generation += 1
         let token = generation
         state = "Connecting…"
@@ -89,12 +143,22 @@ final class Monitor: ObservableObject {
                     canLock = info[6] == "true"
                     link = stream
                     update()
-                    stream.send("start")
+                    stream.send(highRate ? "start 60" : "start")
                 }
+                let pipeline = try PicturePipeline()
+                var checked = false
+                var total = 0
                 var count = 0
                 var start = CACurrentMediaTime()
                 while true {
-                    guard let sample = try stream.next() else { continue }
+                    guard let packet = try stream.next() else { continue }
+                    let layout = DispatchQueue.main.sync { framing }
+                    guard let sample = try autoreleasepool(invoking: { try pipeline.process(packet,layout) }) else { continue }
+                    total += 1
+                    if highRate && !checked && total % 15 == 0 {
+                        checked = levels(sample.imageBuffer).visible
+                        if !checked && total >= 90 { throw Failure.malformed }
+                    }
                     let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true)! as NSArray
                     (attachments[0] as? NSMutableDictionary)?[kCMSampleAttachmentKey_DisplayImmediately] = true
                     count += 1
@@ -102,11 +166,19 @@ final class Monitor: ObservableObject {
                     try DispatchQueue.main.sync {
                         guard generation == token else { throw Failure.disconnected }
                         let renderer = layer.sampleBufferRenderer
+                        if let height = packet.formatDescription?.dimensions.height, inputHeight != Int(height) {
+                            inputHeight = Int(height)
+                        }
                         if renderer.status == .failed { throw Failure.malformed }
-                        renderer.enqueue(sample)
-                        if state != "Live" { state = "Live" }
+                        if renderer.isReadyForMoreMediaData { renderer.enqueue(sample) }
+                        if installed && (requested || virtual.obs) && !virtual.publish(sample) {
+                            virtualStatus = "Video feed failed"
+                            throw Failure.disconnected
+                        }
+                        if (!highRate || checked) && state != "Live" { state = "Live" }
                         if elapsed >= 1 {
                             fps = Int((Double(count)/elapsed).rounded())
+                            if CommandLine.arguments.contains("--check-preview") { measured.append(fps) }
                             count = 0
                             start = CACurrentMediaTime()
                         }
@@ -114,7 +186,20 @@ final class Monitor: ObservableObject {
                 }
             } catch {
                 DispatchQueue.main.async { [self] in
-                    if generation == token { stop("Disconnected • Reopen LensBridge") }
+                    guard generation == token else { return }
+                    if highRate && (!CommandLine.arguments.contains("--check-preview") || CommandLine.arguments.contains("--allow-fallback")) {
+                        let wasAutomatic = autoStarted
+                        stop("Retrying at 30 fps…")
+                        blocked = false
+                        autoStarted = wasAutomatic
+                        connected = true
+                        let retryToken = generation
+                        DispatchQueue.main.asyncAfter(deadline:.now()+0.6) { [self] in
+                            if retryToken == generation { start(retrying:true) }
+                        }
+                    } else {
+                        stop("Disconnected • Reopen LensBridge")
+                    }
                 }
             }
         }
@@ -143,7 +228,23 @@ struct DeskView: View {
                 Spacer()
                 Circle().fill(model.state == "Live" ? Color.mint : .gray).frame(width: 8)
                 Text(model.state)
-                if model.fps > 0 { Text("1080p  ·  \(model.fps) fps").monospacedDigit().foregroundStyle(.secondary) }
+                if model.fallback { Text("60 fps unavailable • using 30").foregroundStyle(.orange) }
+                if model.fps > 0 { Text("\(model.inputHeight)p  ·  \(model.fps) fps").monospacedDigit().foregroundStyle(.secondary) }
+            }
+            HStack {
+                Text(model.virtualStatus).foregroundStyle(.secondary).lineLimit(1)
+                if !model.installed && Bundle.main.bundleIdentifier == "dev.lensbridge.mac" {
+                    Button("Install camera") { model.installer.activate() }
+                }
+                Spacer()
+                if model.installed {
+                    Toggle("Start on demand",isOn:$model.automatic)
+                        .onChange(of:model.automatic) {
+                            if !model.automatic && model.autoStarted { model.stop() }
+                            if model.automatic { model.blocked = false; model.demandChanged(model.requested) }
+                        }
+                }
+                Toggle("Start on launch",isOn:$model.launchLive)
             }
             Preview(display: model.layer)
                 .aspectRatio(16/9, contentMode: .fit)
@@ -153,6 +254,27 @@ struct DeskView: View {
                         Label("USB  /  Rear camera", systemImage: "video.slash").foregroundStyle(.secondary)
                     }
                 }.clipShape(RoundedRectangle(cornerRadius: 14))
+            HStack {
+                Button { model.framing.turn = (model.framing.turn+1)%4 } label: {
+                    Label("\(model.framing.turn*90)°", systemImage:"rotate.right")
+                }.help("Rotate clockwise")
+                Picker("Frame",selection:$model.framing.aspect) {
+                    ForEach(Framing.ratios,id: \.self) { Text($0) }
+                }.fixedSize()
+                Picker("Crop",selection:$model.framing.fit) {
+                    Text("Fill").tag(false)
+                    Text("Fit").tag(true)
+                }.labelsHidden().pickerStyle(.segmented).frame(width:110)
+                Toggle("Mirror",isOn:$model.framing.mirror)
+                Spacer()
+                Text(model.fast ? "High-speed test" : "1080p · 30 fps").foregroundStyle(.secondary)
+            }
+            HStack {
+                Slider(value:$model.framing.scale,in:1...4) { Text("Crop") }
+                Slider(value:$model.framing.x,in:-1...1) { Text("Pan") }
+                Slider(value:$model.framing.y,in:-1...1) { Text("Tilt") }
+                Button("Recenter") { model.framing.x = 0; model.framing.y = 0 }
+            }
             Grid(horizontalSpacing: 20, verticalSpacing: 14) {
                 GridRow {
                     Text("Zoom").gridColumnAlignment(.leading)
@@ -167,7 +289,7 @@ struct DeskView: View {
             }.monospacedDigit().disabled(model.state != "Live")
             HStack {
                 Toggle("Lock exposure", isOn: $model.locked).disabled(!model.canLock || model.state != "Live")
-                Button("Reset") { model.zoom = 1; model.exposure = 0; model.locked = false }
+                Button("Reset") { model.zoom = 1; model.exposure = 0; model.locked = false; model.framing = Framing() }
                 Spacer()
                 Button(model.connected ? "Stop camera" : "Start camera") {
                     if model.connected { model.stop() } else { model.start() }
@@ -188,7 +310,7 @@ let delegate = Delegate()
 app.delegate = delegate
 app.setActivationPolicy(.regular)
 let model = Monitor()
-let window = NSWindow(contentRect: NSRect(x: 0,y: 0,width: 800,height: 650),
+let window = NSWindow(contentRect: NSRect(x: 0,y: 0,width: 800,height: 800),
                       styleMask: [.titled,.closable,.miniaturizable,.resizable], backing: .buffered, defer: false)
 window.title = "LensBridge"
 window.isReleasedWhenClosed = false
@@ -198,12 +320,31 @@ window.makeKeyAndOrderFront(nil)
 app.activate(ignoringOtherApps: true)
 if CommandLine.arguments.contains("--check-preview") {
     func cycle(_ remaining: Int) {
-        model.start()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+        model.framing.turn = remaining
+        model.framing.aspect = remaining == 1 ? "9:16" : "4:3"
+        model.measured = []
+        model.demandChanged(true)
+        model.demandChanged(true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (CommandLine.arguments.contains("--sustain") ? 32 : (CommandLine.arguments.contains("--allow-fallback") ? 14 : 7))) {
             let renderer = model.layer.sampleBufferRenderer
-            print("Preview", model.state, model.fps, renderer.status.rawValue)
+            if #available(macOS 14.4, *) {
+                let output = levels(renderer.displayedPixelBuffer())
+                print("Displayed",output)
+                guard output.visible && model.layer.superlayer != nil else { print("Missing or blank preview"); exit(7) }
+            }
+            print("Preview", model.state, model.measured, renderer.status.rawValue)
+            let rates = model.measured.dropFirst()
+            let mean = Double(rates.reduce(0,+))/Double(max(1,rates.count))
+            print("Average after warmup",mean,"height",model.inputHeight,"fallback",model.fallback)
+            guard mean >= (model.fast && !model.fallback ? 54 : 27) else { exit(5) }
             guard model.fps > 0, renderer.status == .rendering else { exit(3) }
-            model.stop()
+            if remaining == 1 {
+                model.stop()
+                model.demandChanged(true)
+                guard !model.connected else { exit(6) }
+            }
+            model.demandChanged(false)
+            guard !model.connected else { exit(4) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 if remaining == 1 { exit(0) }
                 cycle(remaining - 1)
@@ -211,5 +352,26 @@ if CommandLine.arguments.contains("--check-preview") {
         }
     }
     cycle(2)
+} else {
+    if CommandLine.arguments.contains("--check-virtual") {
+        var hadImage = false
+        var ticks = 0
+        Timer.scheduledTimer(withTimeInterval:1,repeats:true) { timer in
+            ticks += 1
+            if #available(macOS 14.4, *), model.fps > 0 {
+                hadImage = hadImage || levels(model.layer.sampleBufferRenderer.displayedPixelBuffer()).visible
+            }
+            print(ticks,model.virtualStatus,model.state,model.fps,"visible",hadImage)
+            if hadImage && !model.connected && !model.requested {
+                print("Source client released, camera idle")
+                exit(0)
+            }
+            if ticks >= 24 { model.stop(); exit(8) }
+        }
+    }
+    model.installer.status = { model.virtualStatus = $0 }
+    model.poll()
+    Timer.scheduledTimer(withTimeInterval:0.5,repeats:true) { _ in model.poll() }
+    if !CommandLine.arguments.contains("--check-virtual") && !model.connected && (model.launchLive || CommandLine.arguments.contains("--start")) { model.start() }
 }
 app.run()

@@ -16,3 +16,20 @@ test: mac
 
 preview: mac
 	./run.sh --check-preview
+
+.PHONY: bundle preview60
+build/LensBridgeCamera: camera/main.swift
+	mkdir -p build
+	swiftc -O $< -o $@
+
+bundle: mac build/LensBridgeCamera
+	python3 tools/package.py
+
+preview60: mac
+	./run.sh --check-preview --60
+
+.PHONY: check
+check: bundle
+	build/LensBridgeCamera --self-test
+	swiftc macos/Video.swift macos/Framing.swift tests/main.swift -o build/FramingTests
+	build/FramingTests

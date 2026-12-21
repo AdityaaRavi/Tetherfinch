@@ -1,30 +1,31 @@
 # LensBridge
 
-A wired Android rear-camera preview for Mac. Development milestone 1 runs a native SwiftUI preview using a Kotlin Camera2 capture app. No cloud service or recording.
+A native Android rear camera and SwiftUI preview for macOS. The desk setup uses USB debugging. No video files are recorded.
 
-## Try the wired preview
+## Run
 
-Connect one unlocked Android phone with USB debugging enabled and approve this Mac. Install the Android debug build once with `make install`. On this development Mac the app is already installed.
+1. Connect one unlocked Android phone with USB debugging enabled and approve this Mac. Install the Android debug build once with `make install` and grant camera access. On the development Samsung this is already done.
+2. Double-click **LensBridge.command** or run `make mac && ./run.sh`. Leave the Android app in the foreground. Tap its screen to exit immediately.
+3. Use **Start camera** for manual preview, or opt in to **Start on launch**. Manual capture stays active until stopped. Selecting Stop during an automatic session suppresses restart until the current request ends. Closing the Mac window ends desk mode.
+4. The 1080p30 feed supports camera zoom, EV, exposure lock, rotation, mirroring, fit, fill, crop, pan and tilt. Framing persists across launches. The feed always uses a 1920×1080 canvas. Narrower aspect ratios are centered with black side bars. Increase Crop to get room to pan and tilt.
 
-Double-click **LensBridge.command** or run `make mac && ./run.sh`. Grant camera access on the phone if prompted. Keep LensBridge in the foreground. Mount the phone in landscape. Click **Start camera** on the Mac. Adjust zoom and EV, then lock exposure if desired. Stop releases capture. Closing the window also ends desk mode. Tap the phone screen to exit immediately. Relaunch the command after unplugging or leaving the Android activity.
+## Virtual camera
 
-Use only on a trusted development Mac. The launcher uses an ADB shell-only Android activity and an ephemeral local port. Local processes on the Mac could connect to that port while active. The development transport is unsuitable for public distribution.
+LensBridge checks for its native camera first. The second option uses OBS Studio's signed macOS camera extension. The feed goes directly to the Core Media IO sink. It does not use screen capture or an OBS scene.
+
+- For the bridge install OBS Studio 30+ and approve OBS in System Settings → General → Login Items & Extensions → Camera Extensions. Quit OBS before using LensBridge. Select **OBS Virtual Camera** in the calling app. The direct sink is version dependent. The integration targets OBS 32.2.2 on Apple Silicon.
+- For the native **LensBridge Camera**, the macOS app and extension require matching Apple provisioning profiles. The native source exposes its consumer state separately from the sink. The host listens for demand while desk mode is running. The host must stay open.
+- `make check` builds the unsigned bundle, checks CMIO stream configuration and client counts, and verifies rotation, mirror, cropping and padding on a synthetic image. Unsigned builds cannot install a system extension.
+- To build a signed development bundle supply TEAM_ID, SIGN_IDENTITY, APP_PROFILE and CAMERA_PROFILE to `make bundle`. Register dev.lensbridge.mac with the system extension install capability and dev.lensbridge.mac.camera with the same team. Both use the app group TEAM_ID.dev.lensbridge.mac.camera. Put the signed LensBridge.app in /Applications. Use `LENSBRIDGE_BIN=/Applications/LensBridge.app/Contents/MacOS/LensBridge ./run.sh` and click Install camera. The native installation and distribution path still needs validation with an enrolled account.
 
 ## Development
 
-- Android SDK 34, JDK 17 or 19, Gradle wrapper 8.3. Set ANDROID_HOME or add sdk.dir to android/local.properties. Set JAVA_HOME to the selected JDK.
-- Xcode and macOS 14 or later. Tested on Apple Silicon with macOS 26.5.2.
-- Run `make test` on a connected device after installation to decode 151 frames via VideoToolbox and exercise controls. Run `make preview` to verify two automatic start and stop cycles with the display renderer. These tests activate the camera and discard frames.
-- Set ANDROID_SERIAL if multiple devices are connected. The launcher targets Android user 0.
+- Android SDK 34, JDK 17 or 19, Gradle wrapper 8.3. Set ANDROID_HOME or add sdk.dir to android/local.properties.
+- Xcode, macOS 14 or newer. Use macOS 14.4+ for displayed pixel verification.
+- `make test` decodes 151 frames and submits control changes. `make preview` simulates camera demand twice on the real phone, checks displayed pixel contrast with a lit scene, then releases the camera. `tests/virtual.sh` exercises the registered device from a separate process. Set ANDROID_SERIAL if multiple devices are connected. Tests activate the camera and discard frames.
+- High-speed capture is experimental and disabled in the normal launcher. On SM-G781V, regular Camera2 offers 30 fps. Constrained sessions produced black frames even with a 60 fps packet rate. The diagnostic target `make preview60` rejects this. Frame counts alone do not measure useful frame rate or latency.
+- Use only on a trusted development Mac. The ADB shell-only activity uses an ephemeral local forwarded port. Local processes could connect while it is active. Production pairing, direct USB, store packaging and thermal testing remain outstanding.
 
-## Wire format
+## Wire protocol
 
-ADB forwards a dynamically allocated local TCP port to a per-launch abstract Unix socket. The Android app verifies the shell peer UID. Each connection starts with an ASCII line containing LB1, minimum and maximum zoom, minimum and maximum compensation indices, EV step and AE lock support. The receiver sends newline-delimited commands `start` and `set <zoom> <compensation index> <lock 0|1>`. After start, each server packet is a big-endian 32-bit length followed by one H.264 Annex B encoder buffer. Disconnect stops capture.
-
-## First hardware results
-
-Samsung SM-G781V running Android 13, camera 0. Reported 1–8× zoom and ±2 EV in 0.1 EV steps with AE lock. The decoder measured 29.9 fps at 1920×1080. Preview reported 30 fps twice and Android reported camera 0 closed afterward. Throughput does not measure end-to-end latency. Camera requests were submitted, actual sensor settings still need capture-result verification.
-
-## Remaining work
-
-Measure glass-to-glass latency and thermal stability, validate 60 fps and manual controls, prototype Android Open Accessory transport with pairing, add a signed Core Media IO camera extension and demand-driven capture, then address store packaging and review. The debug preview currently does not register a system webcam.
+ADB forwards to a per-launch abstract Unix socket. The phone checks shell UID. The ASCII greeting contains LB1, min and max zoom, min and max exposure indices, EV step and AE lock capability. The receiver sends newline-delimited commands `start` and `set <zoom> <index> <lock 0|1>`. Each packet has a big-endian 32-bit length and one Annex B H.264 encoder buffer. Disconnect stops capture.
