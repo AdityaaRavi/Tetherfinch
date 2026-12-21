@@ -8,8 +8,6 @@ Use an Android phone or iPhone as a **1080p30 webcam for macOS**. Choose Android
 
 [Download v0.2.0](https://github.com/AdityaaRavi/Tetherfinch/releases/tag/v0.2.0) · [Installation and verification guide](releases/v0.2.0.md) · [Latency results](#performance)
 
-**Upgrading from v0.1.0?** Quit the old Mac app before replacing it. Keep your Android app and approved OBS extension. The v0.2.0 release includes the unchanged v0.1.0 APK for new phones.
-
 ## What you can do
 
 | | Features |
@@ -110,7 +108,7 @@ In a separate display test, median time from requesting a gray change on the Mac
 - **A native Mac webcam.** Select Tetherfinch directly in video apps without installing the OBS camera extension.
 - **4K and 60 fps.** Add higher resolution and higher frame rates on devices that support them.
 - **Automatic rotation and tilt.** Use the phone’s orientation to rotate the feed and level the shot as you reposition it.
-- **Direct iPhone camera controls.** Explore a companion app for lens selection and sensor-level exposure control beyond what Continuity Camera offers.
+- **More iPhone controls, maybe.** Continuity Camera now gives us a feed we can crop and color-correct on the Mac. I’d still like to pick the lens and adjust zoom and exposure on the phone itself, if the iOS APIs allow it.
 
 ## Development
 
