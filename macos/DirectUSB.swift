@@ -16,7 +16,7 @@ enum USBError: Error, LocalizedError {
 final class DirectUSB {
     private let handle: OpaquePointer
     private let token = String(UUID().uuidString.prefix(8)) + String(UUID().uuidString.prefix(8))
-    private var buffer = [UInt8](repeating:0,count:16384)
+    private var buffer = [UInt8](repeating: 0, count: 16384)
     private var pos = 0
     private var end = 0
     private var ready = false
@@ -26,7 +26,7 @@ final class DirectUSB {
 
     static func prepare() throws {
         switch lb_prepare() {
-        case 1,2: return
+        case 1, 2: return
         case -1: throw USBError.multiple
         case -2: throw USBError.rejected
         default: throw USBError.missing
@@ -39,25 +39,30 @@ final class DirectUSB {
         for _ in 0..<40 {
             opened = lb_open()
             if opened != nil { break }
-            Thread.sleep(forTimeInterval:0.2)
+            Thread.sleep(forTimeInterval: 0.2)
         }
         guard let opened else { throw USBError.busy }
         handle = opened
         send("begin")
     }
 
-    deinit { stop(); lb_close(handle) }
+    deinit {
+        stop()
+        lb_close(handle)
+    }
 
     private func write(_ command: String) {
         let bytes = Array("\(token) \(command)\n".utf8)
-        _ = lb_write(handle,bytes,Int32(bytes.count))
+        _ = lb_write(handle, bytes, Int32(bytes.count))
     }
-    func send(_ command:String) {
-        lock.lock(); defer { lock.unlock() }
+    func send(_ command: String) {
+        lock.lock()
+        defer { lock.unlock() }
         if !ended { write(command) }
     }
     func stop() {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         if ended { return }
         ended = true
         heartbeat?.cancel()
@@ -70,17 +75,20 @@ final class DirectUSB {
             let cancelled = ended
             lock.unlock()
             if cancelled { throw Failure.disconnected }
-            let n = Int(lb_read(handle,&buffer))
+            let n = Int(lb_read(handle, &buffer))
             if n < 0 { throw Failure.disconnected }
-            if n == 0 && !ready { send("begin"); continue }
+            if n == 0 && !ready {
+                send("begin")
+                continue
+            }
             guard n >= 18, buffer.prefix(16).elementsEqual(token.utf8) else { continue }
             pos = 18
-            end = pos + Int(buffer[16])*256 + Int(buffer[17])
+            end = pos + Int(buffer[16]) * 256 + Int(buffer[17])
             guard end <= n && end > pos else { throw Failure.malformed }
             if !ready {
                 ready = true
-                let timer = DispatchSource.makeTimerSource(queue:.global())
-                timer.schedule(deadline:.now()+1,repeating:1)
+                let timer = DispatchSource.makeTimerSource(queue: .global())
+                timer.schedule(deadline: .now() + 1, repeating: 1)
                 timer.setEventHandler { [weak self] in self?.send("ping") }
                 timer.resume()
                 lock.lock()
@@ -92,13 +100,13 @@ final class DirectUSB {
         if !ready { throw USBError.permission }
         throw Failure.disconnected
     }
-    func read(_ n:Int) throws -> [UInt8] {
+    func read(_ n: Int) throws -> [UInt8] {
         var bytes = [UInt8]()
         bytes.reserveCapacity(n)
         while bytes.count < n {
             if pos == end { try receive() }
-            let next = min(end,pos+n-bytes.count)
-            bytes.append(contentsOf:buffer[pos..<next])
+            let next = min(end, pos + n - bytes.count)
+            bytes.append(contentsOf: buffer[pos..<next])
             pos = next
         }
         return bytes
@@ -109,10 +117,11 @@ final class DirectUSB {
 // demand. The kernel releases the lock on exit, including after a crash.
 enum HostLease {
     static func acquire() {
-        let path = FileManager.default.temporaryDirectory.appendingPathComponent("dev.lensbridge.host.lock").path
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("dev.lensbridge.host.lock")
+            .path
         let fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0o600)
         guard fd >= 0, flock(fd, LOCK_EX | LOCK_NB) == 0 else {
-            fputs("Cannot reserve the camera. Quit the other LensBridge host or benchmark first.\n",stderr)
+            fputs("Cannot reserve the camera. Quit the other LensBridge host or benchmark first.\n", stderr)
             exit(75)
         }
     }
