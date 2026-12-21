@@ -6,8 +6,6 @@ Use an Android phone as a **1080p30 USB webcam for macOS**. Position the phone w
 
 [Download v0.2.0](https://github.com/AdityaaRavi/Tetherfinch/releases/tag/v0.2.0) · [Installation and verification guide](releases/v0.2.0.md) · [Latency results](#performance)
 
-**Upgrading from v0.1.0?** Quit the old Mac app before replacing it. Keep your Android app and approved OBS extension. The v0.2.0 release includes the unchanged v0.1.0 APK for new phones.
-
 ## What you can do
 
 | | Features |
