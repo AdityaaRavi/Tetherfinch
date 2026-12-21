@@ -36,7 +36,7 @@ From the repository root, run `make verify` to build both apps, run the Mac test
 
 Quit all copies of Tetherfinch before running tests that use a phone. Point the camera at a well-lit scene. Leave OBS Studio closed. Run each check separately.
 
-For iPhone, [prepare Continuity Camera](../README.md#iphone-via-continuity-camera). Run `make direct` and open the built app once to grant camera access. Quit it, then run `open -W build/direct/Tetherfinch.app --args --iphone --check-preview` for two live cycles or `tests/virtual.sh --iphone` to check automatic activation and OBS output. The test uses the bundled host so macOS can read the Continuity Camera declaration. To inspect preview statistics, add `--stdout "$PWD/build/iphone-preview.log"` before the app path.
+For iPhone, [prepare Continuity Camera](../releases/v0.3.0.md#iphone). Run `make direct` and open the built app once to grant camera access. Quit it, then run `open -W build/direct/Tetherfinch.app --args --iphone --check-preview` for two live cycles or `tests/virtual.sh --iphone` to check automatic activation and OBS output. The test uses the bundled host so macOS can read the Continuity Camera declaration. To inspect preview statistics, add `--stdout "$PWD/build/iphone-preview.log"` before the app path.
 
 For Android, connect the phone and enable USB desk mode.
 
