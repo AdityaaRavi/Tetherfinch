@@ -14,7 +14,7 @@ done
 build/LensBridge --probe | grep 'Camera OBS active false'
 log=$(mktemp -d "$PWD/build/camera.XXXXXX")
 echo "Diagnostics in $log"
-./run.sh --check-virtual --stop-marker "$log/stop" >"$log/host" 2>&1 &
+build/LensBridge --check-virtual --stop-marker "$log/stop" >"$log/host" 2>&1 &
 parent=$!
 trap 'wait "$parent" || true' EXIT
 sleep 5
@@ -23,7 +23,6 @@ touch "$log/stop"
 sleep 4
 kill -0 "$parent"
 build/LensBridge --probe | grep 'Camera OBS active false'
-adb shell dumpsys media.camera | grep 'Device 0 is closed' | head -1 | grep closed
 wait "$parent"
 trap - EXIT
 python3 - "$log" <<'PY'

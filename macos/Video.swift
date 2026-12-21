@@ -8,11 +8,17 @@ func check(_ code: OSStatus) throws {
 
 final class Receiver {
     let fd: Int32
+    var usb: DirectUSB?
     var format: CMVideoFormatDescription?
     var sps = [UInt8]()
     var pps = [UInt8]()
 
     init(port: UInt16) throws {
+        if port == 0 {
+            fd = -1
+            usb = try DirectUSB()
+            return
+        }
         fd = socket(AF_INET, SOCK_STREAM, 0)
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
@@ -30,14 +36,16 @@ final class Receiver {
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
     }
 
-    deinit { close(fd) }
-    func stop() { shutdown(fd, SHUT_RDWR) }
+    deinit { if fd >= 0 { close(fd) } }
+    func stop() { if let usb { usb.stop() } else { shutdown(fd, SHUT_RDWR) } }
     func send(_ line: String) {
+        if let usb { usb.send(line); return }
         let bytes = Array((line + "\n").utf8)
         if write(fd, bytes, bytes.count) != bytes.count { stop() }
     }
     func readBytes(_ n: Int) throws -> [UInt8] {
         guard n > 0, n < 8_388_608 else { throw Failure.malformed }
+        if let usb { return try usb.read(n) }
         var data = [UInt8](repeating: 0, count: n)
         guard recv(fd, &data, n, MSG_WAITALL) == n else { throw Failure.disconnected }
         return data

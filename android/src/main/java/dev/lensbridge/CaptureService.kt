@@ -1,7 +1,10 @@
 package dev.lensbridge
 
 import android.app.*
-import android.content.Intent
+import android.content.*
+import android.hardware.usb.UsbManager
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import android.hardware.camera2.*
 import android.hardware.camera2.CameraCharacteristics as C
 import android.hardware.camera2.CaptureRequest as R
@@ -26,7 +29,7 @@ class CaptureService : Service() {
     @Volatile var selected = -1
     @Volatile var magnification = 1f
     @Volatile var unavailable: String? = null
-    val localOnly get() = active?.socket == null && active != null
+    val localOnly get() = active?.output == null && active != null
 
     fun select(index: Int) {
         if (index !in choices.indices || index == selected) return
@@ -47,8 +50,7 @@ class CaptureService : Service() {
     }
 
     fun localPreview(enable: Boolean) {
-        val listener = server ?: return
-        synchronized(listener) {
+        synchronized(this) {
             if (!enable && localOnly) {
                 active?.stop()
                 active = null
@@ -86,9 +88,10 @@ class CaptureService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (server != null) return START_NOT_STICKY
+        if (running) return START_NOT_STICKY
+        direct = intent?.action == "accessory"
         val key = getSharedPreferences("usb",0).getString("key",null)
-        if (key == null) { stopSelf(); return START_NOT_STICKY }
+        if (!direct && key == null) { stopSelf(); return START_NOT_STICKY }
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel("desk","USB camera",NotificationManager.IMPORTANCE_LOW))
         show(false)
@@ -96,6 +99,13 @@ class CaptureService : Service() {
         current = this
         running = true
         Log.i("LensBridge","Available: " + choices.joinToString { it.name + "=" + it.id })
+        if (direct) {
+            try { beginUSB() } catch (e:Exception) {
+                Log.e("LensBridge","Cannot open USB",e)
+                stopSelf()
+            }
+            return START_NOT_STICKY
+        }
         val listener = LocalServerSocket("lensbridge.$key")
         server = listener
         thread {
@@ -105,7 +115,7 @@ class CaptureService : Service() {
                     socket.use {
                         if (socket.peerCredentials.uid != 2000) return@use
                         val session = Session(socket)
-                        synchronized(listener) {
+                        synchronized(this@CaptureService) {
                             if (server !== listener) return@thread
                             active?.stop()
                             active = session
@@ -124,20 +134,92 @@ class CaptureService : Service() {
         return START_NOT_STICKY
     }
 
-    override fun onDestroy() {
-        current = null
-        running = false
-        live = false
-        server?.let {
-            synchronized(it) {
-                server = null
-                active?.stop()
-                it.close()
-            }
+    var direct = false
+        private set
+    private var descriptor: ParcelFileDescriptor? = null
+    private val detach = object : BroadcastReceiver() {
+        override fun onReceive(context: Context,intent:Intent) {
+            if (intent.action == UsbManager.ACTION_USB_ACCESSORY_DETACHED) stopSelf()
         }
+    }
+    private var registered = false
+    @Volatile private var lastPing = 0L
+    private val timer = Handler(Looper.getMainLooper())
+    private val watchdog = object: Runnable {
+        override fun run() {
+            if (current !== this@CaptureService) return
+            synchronized(this@CaptureService) {
+                if (!localOnly && SystemClock.elapsedRealtime()-lastPing > 4500) active?.stop()
+            }
+            timer.postDelayed(this,1000)
+        }
+    }
+
+    private fun beginUSB() {
+        val usb = getSystemService(UsbManager::class.java)
+        val accessory = checkNotNull(usb.lensBridge())
+        check(usb.hasPermission(accessory))
+        val file = checkNotNull(usb.openAccessory(accessory))
+        descriptor = file
+        registerReceiver(detach,IntentFilter(UsbManager.ACTION_USB_ACCESSORY_DETACHED),RECEIVER_NOT_EXPORTED)
+        registered = true
+        timer.post(watchdog)
+        thread(name="Accessory") {
+            try {
+                val input = FileInputStream(file.fileDescriptor)
+                val out = FileOutputStream(file.fileDescriptor)
+                val buffer = ByteArray(16384)
+                var tag = ""
+                var peer: Session? = null
+                while (current === this@CaptureService) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    if (n !in 18..256) continue
+                    val line = String(buffer,0,n,Charsets.US_ASCII).trim()
+                    if (line.getOrNull(16) != ' ') continue
+                    val token = line.take(16)
+                    val command = line.drop(17)
+                    if (command == "begin") {
+                        if (token == tag && peer?.stopped == false) continue
+                        tag = token
+                        val next = Session(null,DataOutputStream(AccessoryOutput(out,token)))
+                        synchronized(this@CaptureService) {
+                            if (current !== this@CaptureService) { next.stop(); return@thread }
+                            active?.stop()
+                            active = next
+                            peer = next
+                            lastPing = SystemClock.elapsedRealtime()
+                        }
+                        next.output!!.writeBytes("${next.info()}\n")
+                    } else if (token == tag && peer?.stopped == false) {
+                        lastPing = SystemClock.elapsedRealtime()
+                        when(command) {
+                            "end" -> peer?.stop()
+                            "ping" -> Unit
+                            else -> peer?.command(command)
+                        }
+                    }
+                }
+            } catch (e: Exception) { Log.i("LensBridge","USB closed: $e") }
+            finally { if (current === this@CaptureService) stopSelf() }
+        }
+    }
+
+    override fun onDestroy() {
+        synchronized(this) {
+            current = null
+            running = false
+            live = false
+            active?.stop()
+            server?.close()
+            server = null
+        }
+        if (registered) unregisterReceiver(detach)
+        timer.removeCallbacks(watchdog)
+        descriptor?.close()
         super.onDestroy()
     }
-    private inner class Session(val socket: LocalSocket?) {
+    private inner class Session(val socket: LocalSocket?, val output: DataOutputStream? = socket?.let { DataOutputStream(it.outputStream) }) {
         val worker = HandlerThread("Capture").apply { start() }
         val h = Handler(worker.looper)
         val manager = getSystemService(CameraManager::class.java)
@@ -146,7 +228,6 @@ class CaptureService : Service() {
         val caps get() = lens.caps
         val zoom get() = lens.range
         val ev get() = caps[C.CONTROL_AE_COMPENSATION_RANGE]!!
-        val output = socket?.let { DataOutputStream(it.outputStream) }
         var viewfinder: Viewfinder? = null
         var version = 0
         var syncControls = false
@@ -171,28 +252,30 @@ class CaptureService : Service() {
 
         fun run() {
             output!!.writeBytes("${info()}\n")
-            socket!!.inputStream.bufferedReader().forEachLine { line ->
-                val args = line.split(" ")
-                h.post {
-                    if (!stopped) try {
-                        when (args.first()) {
-                            "sync" -> {
-                                syncControls = true
-                                bias = ev.clamp(args.getOrNull(1)?.toIntOrNull() ?: 0)
-                                lock = args.getOrNull(2) == "1"
-                                report()
-                            }
-                            "start" -> open(args.getOrNull(1) == "60")
-                            "set" -> {
-                                ratio = zoom.clamp(args[1].toFloat())
-                                magnification = ratio
-                                bias = ev.clamp(args[2].toInt())
-                                lock = args[3] == "1"
-                                update()
-                            }
+            socket!!.inputStream.bufferedReader().forEachLine(::command)
+        }
+
+        fun command(line:String) {
+            val args = line.split(" ")
+            h.post {
+                if (!stopped) try {
+                    when (args.first()) {
+                        "sync" -> {
+                            syncControls = true
+                            bias = ev.clamp(args.getOrNull(1)?.toIntOrNull() ?: 0)
+                            lock = args.getOrNull(2) == "1"
+                            report()
                         }
-                    } catch (e: Exception) { fail(e) }
-                }
+                        "start" -> open(args.getOrNull(1) == "60")
+                        "set" -> {
+                            ratio = zoom.clamp(args[1].toFloat())
+                            magnification = ratio
+                            bias = ev.clamp(args[2].toInt())
+                            lock = args[3] == "1"
+                            update()
+                        }
+                    }
+                } catch (e: Exception) { fail(e) }
             }
         }
 
@@ -261,7 +344,7 @@ class CaptureService : Service() {
             bias = ev.clamp(bias)
             try {
                 report()
-                if (codec != null || socket == null) startCamera()
+                if (codec != null || output == null) startCamera()
             } catch (e:Exception) { recover(e) }
         }
 

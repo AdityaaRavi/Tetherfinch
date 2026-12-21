@@ -7,11 +7,12 @@ if CommandLine.arguments.contains("--probe") {
     VirtualCamera().probe()
     exit(0)
 }
-guard CommandLine.arguments.count >= 2, let parsedPort = UInt16(CommandLine.arguments[1]) else {
-    print("Use ./run.sh to connect the USB device")
-    exit(1)
+if CommandLine.arguments.contains("--prepare-usb") {
+    do { try DirectUSB.prepare(); print("USB accessory mode requested") }
+    catch { print(error.localizedDescription); exit(1) }
+    exit(0)
 }
-let port = parsedPort
+let port = CommandLine.arguments.dropFirst().first.flatMap { UInt16($0) } ?? 0
 if CommandLine.arguments.contains("--test") {
     do {
         let stream = try Receiver(port: port)
@@ -131,6 +132,11 @@ final class Monitor: ObservableObject {
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             do {
                 let stream = try Receiver(port: port)
+                DispatchQueue.main.sync {
+                    guard generation == token else { return stream.stop() }
+                    link = stream
+                    if port == 0 { state = "Waiting for USB…" }
+                }
                 stream.controls = { [weak self] fields in
                     guard let low = Double(fields[1]),let high = Double(fields[2]),low <= high,
                           let minEV = Double(fields[3]),let maxEV = Double(fields[4]),minEV <= maxEV,
@@ -213,7 +219,7 @@ final class Monitor: ObservableObject {
                             if retryToken == generation { start(retrying:true) }
                         }
                     } else {
-                        stop("Disconnected • Reopen LensBridge")
+                        stop((error as? USBError)?.localizedDescription ?? "Disconnected • Reopen LensBridge")
                     }
                 }
             }
@@ -260,6 +266,16 @@ struct DeskView: View {
                         }
                 }
                 Toggle("Start on launch",isOn:$model.launchLive)
+            }
+            if port == 0 && model.state != "Live" {
+                HStack {
+                    Text("USB • Unlock your phone, open LensBridge and tap Start USB.")
+                    Spacer()
+                    Button("Connect USB") {
+                        do { try DirectUSB.prepare(); model.state = "Ready" }
+                        catch { model.state = error.localizedDescription }
+                    }.disabled(model.connected)
+                }.font(.callout)
             }
             Preview(display: model.layer)
                 .aspectRatio(16/9, contentMode: .fit)
@@ -318,6 +334,7 @@ struct DeskView: View {
 }
 
 final class Delegate: NSObject, NSApplicationDelegate {
+    func applicationWillTerminate(_ notification: Notification) { model.stop() }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
 let app = NSApplication.shared
@@ -395,6 +412,10 @@ if CommandLine.arguments.contains("--check-preview") {
         }
     }
     model.installer.status = { model.virtualStatus = $0 }
+    if port == 0 && Bundle.main.bundleIdentifier == "dev.lensbridge.usb" {
+        do { try DirectUSB.prepare() }
+        catch { model.state = error.localizedDescription }
+    }
     model.poll()
     Timer.scheduledTimer(withTimeInterval:0.5,repeats:true) { _ in model.poll() }
     if !CommandLine.arguments.contains("--check-virtual") && !model.connected && (model.launchLive || CommandLine.arguments.contains("--start")) { model.start() }

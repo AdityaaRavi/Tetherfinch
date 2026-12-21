@@ -1,6 +1,8 @@
 package dev.lensbridge
 
 import android.app.Activity
+import android.app.PendingIntent
+import android.hardware.usb.UsbManager
 import android.content.Intent
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
@@ -24,6 +26,7 @@ open class Home : Activity() {
     private lateinit var bar: LinearLayout
     private lateinit var local: Button
     private lateinit var shade: Button
+    private val usb by lazy { getSystemService(UsbManager::class.java) }
     private var requested = false
     private var autoArm = false
     private var dragging = false
@@ -50,10 +53,12 @@ open class Home : Activity() {
         status.text = when {
             only -> "Positioning preview"
             active -> "●  Live on Mac"
+            service?.direct == true -> "USB ready"
             ready -> "Ready for Mac"
+            usb.lensBridge() != null -> "USB connected"
             else -> "Connect from your Mac"
         }
-        action.text = if (ready) "Stop desk mode" else "Start desk mode"
+        action.text = if (ready) "Stop desk mode" else if (usb.lensBridge() != null) "Start USB" else "Start desk mode"
         local.visibility = if (active && !only || !ready) View.GONE else View.VISIBLE
         local.text = if (only) "Close preview" else "Preview"
         shade.isEnabled = ready
@@ -217,7 +222,7 @@ open class Home : Activity() {
             if (CaptureService.running) {
                 stopService(Intent(this, CaptureService::class.java))
                 finishAndRemoveTask()
-            } else if (getSharedPreferences("usb",0).contains("key")) arm()
+            } else if (usb.lensBridge() != null || getSharedPreferences("usb",0).contains("key")) arm()
             else Toast.makeText(this,"Open LensBridge.command on the Mac first",Toast.LENGTH_LONG).show()
         }
         actions.addView(action,cell().apply { weight = 1.45f })
@@ -226,6 +231,8 @@ open class Home : Activity() {
         layoutPanel()
         page.addView(panel)
         setContentView(page)
+        if (intent.action == "permission" && usb.lensBridge()?.let { usb.hasPermission(it) } == true)
+            autoArm = true
         if (this is Desk && state == null) {
             intent.getStringExtra("key")?.let {
                 getSharedPreferences("usb",0).edit().putString("key",it).apply()
@@ -237,7 +244,17 @@ open class Home : Activity() {
     private fun arm() {
         if (checkSelfPermission(android.Manifest.permission.CAMERA) == 0) {
             autoArm = false
-            startForegroundService(Intent(this,CaptureService::class.java))
+            val accessory = usb.lensBridge()
+            val start = Intent(this,CaptureService::class.java)
+            if (this !is Desk && accessory != null) {
+                if (!usb.hasPermission(accessory)) {
+                    usb.requestPermission(accessory,PendingIntent.getActivity(this,2,
+                        Intent(this,Home::class.java).setAction("permission"),PendingIntent.FLAG_IMMUTABLE))
+                    return
+                }
+                start.action = "accessory"
+            }
+            startForegroundService(start)
             reveal()
         } else if (!requested) {
             requested = true

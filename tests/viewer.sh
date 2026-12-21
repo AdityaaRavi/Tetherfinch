@@ -14,5 +14,6 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>NSCameraUseContinuityCameraDeviceType</key><true/>
 </dict></plist>
 PLIST
-swiftc -O macos/Framing.swift macos/Video.swift tests/Viewer/main.swift -o "$app/Contents/MacOS/LensBridgeViewer"
+make build/accessory.o
+swiftc -O -import-objc-header usb/accessory.h build/accessory.o -framework IOKit macos/DirectUSB.swift macos/Framing.swift macos/Video.swift tests/Viewer/main.swift -o "$app/Contents/MacOS/LensBridgeViewer"
 codesign --force --sign - "$app"
