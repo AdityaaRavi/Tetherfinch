@@ -127,3 +127,7 @@ The same inner protocol also runs over an optional ADB shell-only socket. The AS
 ## Releases
 
 Tags follow `vMAJOR.MINOR.PATCH`. Reserve major versions for very large changes, increment minor for most features and changes, and increment patch for bug fixes. Reset lower components to zero when a higher component changes.
+
+## License
+
+LensBridge uses the [Sustainable Use License (SUL) v1.0](LICENSE.md). You can use and modify LensBridge for personal, non-commercial or internal business purposes. Distribution must be free of charge and for non-commercial purposes. See the license for the full terms, including notice requirements.
