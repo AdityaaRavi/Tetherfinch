@@ -94,7 +94,7 @@ In a separate display test, median time from requesting a gray change on the Mac
 - **A native Mac webcam.** Select Tetherfinch directly in video apps without installing the OBS camera extension.
 - **4K and 60 fps.** Add higher resolution and higher frame rates on devices that support them.
 - **Automatic rotation and tilt.** Use the phone’s orientation to rotate the feed and level the shot as you reposition it.
-- **iPhone support, if the APIs allow it.** Yes, Continuity Camera exists. I still want to dial in zoom, exposure and color from my Mac. Whether Apple’s iPhone APIs give us enough control to pull that off remains an open question.
+- **iPhone support, maybe**. Continuity camera is pretty good already, but it would be nice to have some ability to change things like: which camera is used, zoom, exposure settings, etc. Might end up just building a post-processing layer on top of continuity camera to get some control. Likely can't do much more due to API availability on iOS.  
 
 ## Development
 
