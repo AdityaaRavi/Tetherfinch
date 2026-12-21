@@ -4,7 +4,7 @@ import AVFoundation
 
 signal(SIGPIPE, SIG_IGN)
 if CommandLine.arguments.contains("--probe") {
-    try VirtualCamera().probe()
+    VirtualCamera().probe()
     exit(0)
 }
 guard CommandLine.arguments.count >= 2, let parsedPort = UInt16(CommandLine.arguments[1]) else {
@@ -171,9 +171,13 @@ final class Monitor: ObservableObject {
                         }
                         if renderer.status == .failed { throw Failure.malformed }
                         if renderer.isReadyForMoreMediaData { renderer.enqueue(sample) }
-                        if installed && (requested || virtual.obs) && !virtual.publish(sample) {
+                        if installed && (requested || virtual.obs) && !virtual.publish(sample,automatic:autoStarted) {
                             virtualStatus = "Video feed failed"
                             throw Failure.disconnected
+                        }
+                        if installed && autoStarted && virtual.noViewer {
+                            demandChanged(false)
+                            return
                         }
                         if (!highRate || checked) && state != "Live" { state = "Live" }
                         if elapsed >= 1 {
@@ -356,17 +360,21 @@ if CommandLine.arguments.contains("--check-preview") {
     if CommandLine.arguments.contains("--check-virtual") {
         var hadImage = false
         var ticks = 0
+        var idleTicks = 0
         Timer.scheduledTimer(withTimeInterval:1,repeats:true) { timer in
             ticks += 1
             if #available(macOS 14.4, *), model.fps > 0 {
-                hadImage = hadImage || levels(model.layer.sampleBufferRenderer.displayedPixelBuffer()).visible
+                let stats = levels(model.layer.sampleBufferRenderer.displayedPixelBuffer())
+                print("Sent",stats)
+                hadImage = hadImage || stats.visible
             }
             print(ticks,model.virtualStatus,model.state,model.fps,"visible",hadImage)
             if hadImage && !model.connected && !model.requested {
-                print("Source client released, camera idle")
-                exit(0)
+                idleTicks += 1
+                if idleTicks == 1 { print("Source client released, camera idle") }
+                if idleTicks >= 8 { exit(0) }
             }
-            if ticks >= 24 { model.stop(); exit(8) }
+            if ticks >= 40 { model.stop(); exit(8) }
         }
     }
     model.installer.status = { model.virtualStatus = $0 }

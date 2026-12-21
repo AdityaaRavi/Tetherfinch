@@ -1,8 +1,9 @@
 import CoreMediaIO
 import Foundation
+
 import SystemExtensions
 
-// Read demand only from our source stream. Starting the feed must never count as a viewer.
+// Native demand excludes our own feed. OBS only reports device-wide activity.
 final class VirtualCamera {
     private(set) var obs = false
     static let nativeID = "F68EB59A-835A-4C49-A760-E0E69B7EFA07"
@@ -10,6 +11,7 @@ final class VirtualCamera {
     private var device: CMIODeviceID = 0
     private var source: CMIOStreamID = 0
     private var sink: CMIOStreamID = 0
+    private var format:CMVideoFormatDescription?
     private var queue: CMSimpleQueue?
     private let demandKey: UInt32 = 0x6c62646d // lbdm
     private func address(_ selector: UInt32, _ scope: UInt32 = UInt32(kCMIOObjectPropertyScopeGlobal)) -> CMIOObjectPropertyAddress {
@@ -64,28 +66,25 @@ final class VirtualCamera {
         }
         return state == "live"
     }
-    func probe() throws {
+    func probe() {
         guard let live = demand() else { print("Camera unavailable"); exit(2) }
         print("Camera",obs ? "OBS" : "LensBridge","active",live,"streams",source,sink)
-        if !CommandLine.arguments.contains("--read-camera") { return }
-        var result:Unmanaged<CMSimpleQueue>?
-        try check(CMIOStreamCopyBufferQueue(source,{_,_,_ in},nil,&result))
-        guard let input = result?.takeRetainedValue() else { throw Failure.disconnected }
-        try check(CMIODeviceStartStream(device,source))
-        defer { CMIODeviceStopStream(device,source) }
-        let end = Date().addingTimeInterval(12)
-        var frames = 0
-        while Date() < end {
-            RunLoop.current.run(until:Date().addingTimeInterval(0.01))
-            while let raw = CMSimpleQueueDequeue(input) {
-                let sample = Unmanaged<CMSampleBuffer>.fromOpaque(raw).takeRetainedValue()
-                frames += 1
-                if frames % 30 == 1 { print("Received",frames,levels(sample.imageBuffer)) }
-            }
-        }
-        guard frames > 0 else { throw Failure.disconnected }
     }
-    func publish(_ sample:CMSampleBuffer) -> Bool {
+
+    private var lastCheck = 0.0
+    private(set) var noViewer = false
+    func publish(_ sample:CMSampleBuffer, automatic:Bool) -> Bool {
+        noViewer = false
+        let now = ProcessInfo.processInfo.systemUptime
+        if queue == nil { lastCheck = now }
+        if obs && automatic && now - lastCheck >= 3 {
+            lastCheck = now
+            close()
+            // macOS counts our own sink. Give CMIO one millisecond to update its
+            // device flag between frames, then reconnect only if a reader remains.
+            usleep(1000)
+            if demand() != true { noViewer = true; return true }
+        }
         if queue == nil {
             var result:Unmanaged<CMSimpleQueue>?
             guard CMIOStreamCopyBufferQueue(sink,{_,_,_ in},nil,&result) == 0, let result else { return false }
@@ -94,7 +93,18 @@ final class VirtualCamera {
             queue = buffer
         }
         guard let queue, CMSimpleQueueGetCount(queue) < CMSimpleQueueGetCapacity(queue) else { return true }
-        let retained = Unmanaged.passRetained(sample)
+        // Keep the preview renderer’s attachments out of CMIO serialization.
+        guard let image = sample.imageBuffer else { return false }
+        if format == nil {
+            guard CMVideoFormatDescriptionCreate(allocator:nil,codecType:kCVPixelFormatType_32BGRA,
+                width:1920,height:1080,extensions:nil,formatDescriptionOut:&format) == 0 else { return false }
+        }
+        var timing = CMSampleTimingInfo(duration:CMTime(value:1,timescale:30),
+            presentationTimeStamp:CMClockGetTime(CMClockGetHostTimeClock()),decodeTimeStamp:.invalid)
+        var outgoing:CMSampleBuffer?
+        guard CMSampleBufferCreateReadyWithImageBuffer(allocator:nil,imageBuffer:image,formatDescription:format!,
+                sampleTiming:&timing,sampleBufferOut:&outgoing) == 0, let outgoing else { return false }
+        let retained = Unmanaged.passRetained(outgoing)
         if CMSimpleQueueEnqueue(queue,element:retained.toOpaque()) != 0 { retained.release(); return false }
         return true
     }
