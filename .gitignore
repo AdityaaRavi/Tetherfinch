@@ -8,3 +8,11 @@ local.properties
 *.provisionprofile
 *.mobileprovision
 *.p12
+.env
+.env.*
+!.env.example
+*.pem
+*.p8
+*.key
+*.pfx
+__pycache__/

@@ -25,7 +25,7 @@ You need an Android 11+ phone with Android Open Accessory support, a USB data ca
 1. **Install the apps.** Download the APK and universal ZIP from the [private release](https://github.com/AdityaaRavi/lensbridge/releases/tag/v0.2.0). Install the APK and grant camera access. Extract the ZIP and move LensBridge to Applications. These are development builds. The Mac app is ad-hoc signed and unnotarized. See the [setup guide](releases/v0.2.0.md) for verification and installation help.
 2. **Enable webcam output.** Install [OBS Studio](https://obsproject.com/download), approve its camera extension in macOS and quit OBS. LensBridge sends frames directly to the extension. You don't need an OBS scene or screen capture. You can use the LensBridge preview without OBS.
 3. **Connect one unlocked phone.** Open LensBridge on the Mac. If you connected the cable after launch, click **Connect USB**. Accept Android’s accessory prompt, open LensBridge on the phone and tap **Start USB**. Only connect to a trusted Mac. Android may ask again after reconnection.
-4. **Check the picture.** Click **Start camera** on the Mac. Once USB desk mode is ready, you can lock the phone. Open a video app such as Photo Booth and choose **OBS Virtual Camera**. Keep LensBridge open.
+4. **Check the picture.** Click **Start camera** on the Mac. Once USB desk mode is ready, you can lock the phone. Open a video app such as Photo Booth and choose **OBS Virtual Camera**. Keep LensBridge open and select your microphone separately. LensBridge carries video only.
 5. **When finished, click Stop camera in LensBridge.** Closing the calling app can leave capture running because OBS also counts the publisher as a camera user. To end the USB session, tap **Stop desk mode** on Android or unplug the cable.
 
 ### Choose when capture starts
@@ -89,44 +89,9 @@ In a separate display test, median time from requesting a gray change on the Mac
 
 ## Development
 
-Build on macOS 14+ with Xcode. For Android, use SDK 34, JDK 17 or 19 and the included Gradle 8.3 wrapper. Set `ANDROID_HOME` or add `sdk.dir` to `android/local.properties`.
+See the [developer guide](docs/development.md) for the architecture, build requirements, USB protocol, hardware tests and benchmark instructions. The [native camera extension](docs/development.md#native-camera-extension) is experimental and requires Apple provisioning. The downloadable build uses the OBS extension.
 
-| Command | Result |
-| --- | --- |
-| `make direct` | Build `build/direct/LensBridge.app`. Double-clicking `LensBridge.command` builds and opens it. |
-| `make portable` | Package arm64 and x86_64 in `build/portable/LensBridge-Mac.zip`. |
-| `make android` | Build the debug APK. `make install` additionally uses ADB to install it. |
-| `make check` | Check native camera streams and client counts, framing, lighting, preset storage, orientation and preview-only split. |
-| `make test` | Decode 151 real phone frames and send control changes. |
-| `make preview` | Simulate demand twice and check displayed pixels on macOS 14.4+ with a lit scene. `make preview60` runs the experimental high-speed diagnostic. |
-| `tests/virtual.sh` | Check automatic start, 1080p output and explicit stop with a separate AVFoundation viewer. Allow camera access on first use. |
-
-Quit LensBridge before running tests that use the phone. These tests activate the camera and discard frames. To repeat the benchmarks, prepare USB desk mode and run the commands below. For the optical run, point the active lens at the center of the main display. The patch alternates between two gray levels. Logs contain timings and brightness samples.
-
-```sh
-make build/Latency
-build/Latency > build/paired.log
-build/Latency --optical > build/optical.log
-python3 tests/Latency/report.py
-```
-
-Initial USB negotiation recognizes Samsung `0x04e8:68xx`, Google `0x18d1:4exx` and accessory IDs `0x18d1:2d00` and `0x18d1:2d01`. Multiple matching phones are rejected. The optional legacy `./run.sh` launcher uses ADB port forwarding. Local processes can access the forwarded port. Use it only on a trusted development Mac.
-
-### Native camera extension
-
-LensBridge checks for **LensBridge Camera** first, then uses the OBS Core Media IO sink. The packaged Mac app relies on the approved OBS extension. The native source exposes consumer demand separately from the publisher. Its installation and distribution still need validation with an enrolled Apple account.
-
-To build a signed development bundle, supply `TEAM_ID`, `SIGN_IDENTITY`, `APP_PROFILE` and `CAMERA_PROFILE` to `make bundle`. Register `dev.lensbridge.mac` with the system extension install capability and `dev.lensbridge.mac.camera` with the same team. Both use the app group `TEAM_ID.dev.lensbridge.mac.camera`. Put the signed LensBridge.app in Applications and click **Install camera**. Unsigned bundles cannot install a system extension.
-
-## Wire protocol
-
-The Mac negotiates Android Open Accessory via IOKit and opens only the accessory bulk interface. Each command has a 16-byte ASCII session tag, a space and a command. `begin` opens a stream, `ping` maintains it, and `end` releases capture. Android stops an abandoned stream after roughly five seconds without commands. Each return transfer carries the tag and a big-endian 16-bit payload length followed by at most 16,366 bytes. Short USB writes ending on a packet boundary include a padding byte. Session tags discard old data and do not authenticate the peer.
-
-The same inner protocol also runs over an optional ADB shell-only socket. The ASCII greeting contains LB1, min and max zoom, min and max exposure indices, EV step and AE lock capability. The receiver sends newline-delimited commands `start` and `set <zoom> <index> <lock 0|1>`. An optional `sync <index> <lock>` command requests phone control updates. A zero-length packet then introduces an ASCII greeting line with the current zoom appended, allowing lens and zoom changes without reconnecting. Each video packet has a big-endian 32-bit length and one Annex B H.264 encoder buffer. Disconnect stops capture.
-
-## Releases
-
-Tags follow `vMAJOR.MINOR.PATCH`. Reserve major versions for very large changes, increment minor for most features and changes, and increment patch for bug fixes. Reset lower components to zero when a higher component changes.
+With Xcode, Android SDK 34 and a supported JDK installed, run `make verify` from the repository root to build and test both platforms without starting a camera. Use `make direct` for the local Mac app or `make android` for the debug APK.
 
 ## License
 

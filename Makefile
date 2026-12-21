@@ -37,8 +37,9 @@ preview60: mac
 .PHONY: check
 check: bundle
 	build/LensBridgeCamera --self-test
-	swiftc $(USB_FLAGS) macos/Lighting.swift macos/DirectUSB.swift macos/Video.swift macos/Framing.swift tests/main.swift -o build/FramingTests
+	swiftc $(USB_FLAGS) $(TEST_PIPELINE) tests/main.swift -o build/FramingTests
 	build/FramingTests
+	python3 -B -m unittest discover -s tests
 
 .PHONY: direct
 direct: build/direct/LensBridge.app/Contents/MacOS/LensBridge
@@ -57,3 +58,8 @@ build/Latency: tests/Latency/main.swift $(TEST_PIPELINE) build/accessory.o
 .PHONY: benchmark
 benchmark: build/Latency
 	build/Latency
+
+# Both platforms, without opening a camera or installing anything on a device.
+.PHONY: verify
+verify: check build/Latency
+	cd android && ./gradlew assembleDebug lintDebug
