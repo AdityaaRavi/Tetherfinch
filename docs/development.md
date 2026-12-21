@@ -2,6 +2,10 @@
 
 [User guide](../README.md) · [Wire protocol](#wire-protocol) · [Native camera extension](#native-camera-extension)
 
+## Branches
+
+Start work on `develop` and target it with pull requests. The default branch, `main`, represents the live release. When shipping, verify the release candidate, promote it to `main`, then tag and publish the same commit. Merge any release-only changes back into `develop`.
+
 ## How frames reach a call
 
 1. Android’s [CaptureService](../android/src/main/java/dev/tetherfinch/CaptureService.kt) owns the active camera session. Camera2 supplies frames to the H.264 encoder. The phone viewfinder can also run locally without a Mac stream.

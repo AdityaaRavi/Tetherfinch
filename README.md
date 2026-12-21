@@ -112,6 +112,8 @@ In a separate display test, median time from requesting a gray change on the Mac
 
 ## Development
 
+Use [develop](https://github.com/AdityaaRavi/Tetherfinch/tree/develop) for ongoing work and pull requests. [main](https://github.com/AdityaaRavi/Tetherfinch/tree/main) tracks the live release.
+
 See the [developer guide](docs/development.md) for the architecture, build requirements, USB protocol, hardware tests and benchmark instructions. The [native camera extension](docs/development.md#native-camera-extension) is experimental and requires Apple provisioning. The downloadable build uses the OBS extension.
 
 With Xcode, Android SDK 34 and a supported JDK installed, run `make verify` from the repository root to build and test both platforms without starting a camera. Use `make direct` for the local Mac app or `make android` for the debug APK.
