@@ -30,7 +30,7 @@ def bundle(path, executable, identifier, kind, extras):
         extras["CFBundleIconFile"] = "Tetherfinch.icns"
     plist(folder / "Info.plist", dict(
         CFBundleIdentifier=identifier, CFBundleName=executable, CFBundleExecutable=executable,
-        CFBundleVersion=os.getenv("BUILD_NUMBER", "4"), CFBundleShortVersionString="0.1.0",
+        CFBundleVersion=os.getenv("BUILD_NUMBER", "5"), CFBundleShortVersionString="0.2.0",
         CFBundlePackageType=kind, CFBundleInfoDictionaryVersion="6.0",
         LSMinimumSystemVersion="14.0", **extras))
     profile = folder / "embedded.provisionprofile"

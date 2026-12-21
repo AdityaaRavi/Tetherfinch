@@ -1,6 +1,7 @@
 import AVFoundation
 import VideoToolbox
 import CoreImage
+import Metal
 
 struct Framing: Codable, Equatable {
     var turn = 0
@@ -33,12 +34,22 @@ struct Framing: Codable, Equatable {
 
 final class PicturePipeline {
     private var frames = 0
-    private let context = CIContext(options: [.cacheIntermediates: false])
+    private let context:CIContext
+    let processor:String
+    private(set) var renderMS = 0.0
     private let space = CGColorSpaceCreateDeviceRGB()
     private var decoder: VTDecompressionSession?
     private var pool: CVPixelBufferPool?
     private var format: CMVideoFormatDescription?
     init() throws {
+        let options: [CIContextOption:Any] = [.cacheIntermediates:false]
+        if let device = MTLCreateSystemDefaultDevice() {
+            context = CIContext(mtlDevice:device,options:options)
+            processor = device.name
+        } else {
+            context = CIContext(options:options)
+            processor = "Core Image"
+        }
         let attrs: [CFString: Any] = [kCVPixelBufferWidthKey:1920,kCVPixelBufferHeightKey:1080,
             kCVPixelBufferPixelFormatTypeKey:kCVPixelFormatType_32BGRA,
             kCVPixelBufferMetalCompatibilityKey:true,kCVPixelBufferIOSurfacePropertiesKey: [:] as NSDictionary]
@@ -46,7 +57,7 @@ final class PicturePipeline {
     }
     deinit { if let decoder { VTDecompressionSessionInvalidate(decoder) } }
 
-    func process(_ packet: CMSampleBuffer, _ framing: Framing) throws -> CMSampleBuffer? {
+    func decode(_ packet:CMSampleBuffer) throws -> CVPixelBuffer? {
         if decoder == nil {
             try check(VTDecompressionSessionCreate(allocator:nil,formatDescription:packet.formatDescription!,
                 decoderSpecification:nil,imageBufferAttributes:nil,outputCallback:nil,decompressionSessionOut:&decoder))
@@ -56,19 +67,33 @@ final class PicturePipeline {
         try check(VTDecompressionSessionDecodeFrame(decoder!,sampleBuffer:packet,flags:[],infoFlagsOut:nil) {
             status,_,buffer,_,_ in if status == noErr { image = buffer }
         })
-        guard let image else { return nil }
+        return image
+    }
+
+    func render(_ image:CVPixelBuffer, _ timestamp:CMTime, _ framing:Framing, _ lighting:Lighting = Lighting(), split:Double? = nil) throws -> CMSampleBuffer? {
+        let begin = CACurrentMediaTime()
         var buffer: CVPixelBuffer?
         let limit = [kCVPixelBufferPoolAllocationThresholdKey: 8] as CFDictionary
         let result = CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(nil,pool!,limit,&buffer)
         if result == kCVReturnWouldExceedAllocationThreshold { return nil }
         try check(result)
-        context.render(framing.compose(CIImage(cvPixelBuffer:image)),to:buffer!,bounds:Framing.canvas,colorSpace:space)
+        let original = CIImage(cvPixelBuffer:image)
+        var resultImage = framing.compose(lighting.apply(original))
+        if let split {
+            let left = CGRect(x:0,y:0,width:(1920*split).rounded(),height:1080)
+            resultImage = framing.compose(original).cropped(to:left).composited(over:resultImage)
+        }
+        let dest = CIRenderDestination(pixelBuffer:buffer!)
+        dest.colorSpace = space
+        let task = try context.startTask(toRender:resultImage,from:Framing.canvas,to:dest,at:.zero)
+        _ = try task.waitUntilCompleted()
+        renderMS = (CACurrentMediaTime()-begin)*1000
         frames += 1
         if frames % 90 == 0 && CommandLine.arguments.contains("--check-preview") { print("Decoded",levels(image),"framed",levels(buffer)) }
         if format == nil {
             try check(CMVideoFormatDescriptionCreateForImageBuffer(allocator:nil,imageBuffer:buffer!,formatDescriptionOut:&format))
         }
-        var timing = CMSampleTimingInfo(duration:.invalid,presentationTimeStamp:packet.presentationTimeStamp,decodeTimeStamp:.invalid)
+        var timing = CMSampleTimingInfo(duration:.invalid,presentationTimeStamp:timestamp,decodeTimeStamp:.invalid)
         var sample: CMSampleBuffer?
         try check(CMSampleBufferCreateReadyWithImageBuffer(allocator:nil,imageBuffer:buffer!,formatDescription:format!,
             sampleTiming:&timing,sampleBufferOut:&sample))

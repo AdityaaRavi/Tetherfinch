@@ -7,6 +7,17 @@ if CommandLine.arguments.contains("--probe") {
     VirtualCamera().probe()
     exit(0)
 }
+// The previous release predates the process lock. Avoid opening USB while
+// a packaged copy is still running, including when launching a CLI test.
+for id in ["dev.tetherfinch.usb","dev.tetherfinch.mac"] {
+    if let other = NSRunningApplication.runningApplications(withBundleIdentifier:id)
+        .first(where:{ $0.processIdentifier != getpid() && !$0.isTerminated && $0.isFinishedLaunching }) {
+        fputs("Tetherfinch is already running. Quit it before starting another build.\n",stderr)
+        if Bundle.main.bundleIdentifier == id { other.activate(options:[]) }
+        exit(75)
+    }
+}
+HostLease.acquire()
 if CommandLine.arguments.contains("--prepare-usb") {
     do { try DirectUSB.prepare(); print("USB accessory mode requested") }
     catch { print(error.localizedDescription); exit(1) }
@@ -46,6 +57,36 @@ if CommandLine.arguments.contains("--test") {
 
 import SwiftUI
 final class Monitor: ObservableObject {
+    @Published var studio = Studio.restore() {
+        didSet { if !testing { studio.persist() } }
+    }
+    private let testing = CommandLine.arguments.contains { $0.hasPrefix("--check-") }
+    @Published var compare:Comparison = .edited
+    @Published var split = 0.5
+    @Published var renderMS = 0.0
+    var previewWidth:CGFloat = 1
+    var lookName:String {
+        if studio.adjustments == Lighting() { return "Neutral" }
+        return Lighting.examples.first { $0.1 == studio.adjustments }?.0 ?? "Custom"
+    }
+    func resetImage() {
+        studio.adjustments = Lighting()
+        studio.selected = nil
+        studio.enabled = true
+        compare = .edited
+    }
+    func apply(_ item:LightingPreset) {
+        studio.load(item)
+        compare = .edited
+        locked = false
+        exposure = min(steps.upperBound,max(steps.lowerBound,(item.cameraEV/max(increment,0.001)).rounded()))
+        update()
+    }
+    func setCameraEV(_ value:Double) {
+        exposure = value
+        studio.cameraEV = value*increment
+        update()
+    }
     @Published var framing = (try? JSONDecoder().decode(Framing.self,from:UserDefaults.standard.data(forKey:"layout") ?? Data())) ?? Framing() {
         didSet {
             if !CommandLine.arguments.contains("--check-preview") {
@@ -163,24 +204,41 @@ final class Monitor: ObservableObject {
                     increment = step
                     canLock = info[6] == "true"
                     link = stream
+                    exposure = min(maxEV,max(minEV,(studio.cameraEV/max(step,0.001)).rounded()))
                     stream.send("sync \(Int(exposure)) \(locked ? 1 : 0)")
                     stream.send(highRate ? "start 60" : "start")
                 }
                 let pipeline = try PicturePipeline()
                 var checked = false
                 var total = 0
+                var renderTotal = 0.0
                 var count = 0
                 var start = CACurrentMediaTime()
                 while true {
                     guard let packet = try stream.next() else { continue }
-                    let layout = DispatchQueue.main.sync { framing }
-                    guard let sample = try autoreleasepool(invoking: { try pipeline.process(packet,layout) }) else { continue }
+                    let (layout,lighting,comparison,divider) = DispatchQueue.main.sync {
+                        (framing,studio.enabled ? studio.adjustments : Lighting(),compare,split)
+                    }
+                    guard let image = try pipeline.decode(packet) else { continue }
+                    guard let sample = try autoreleasepool(invoking: {
+                        try pipeline.render(image,packet.presentationTimeStamp,layout,lighting)
+                    }) else { continue }
+                    renderTotal += pipeline.renderMS
+                    // Comparison affects only the local monitor. Always publish the clean output.
+                    var preview = sample
+                    if comparison != .edited && lighting != Lighting() {
+                        preview = try autoreleasepool {
+                            try pipeline.render(image,packet.presentationTimeStamp,layout,
+                                comparison == .original ? Lighting() : lighting,
+                                split:comparison == .split ? divider : nil)
+                        } ?? sample
+                    }
                     total += 1
                     if highRate && !checked && total % 15 == 0 {
                         checked = levels(sample.imageBuffer).visible
                         if !checked && total >= 90 { throw Failure.malformed }
                     }
-                    let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true)! as NSArray
+                    let attachments = CMSampleBufferGetSampleAttachmentsArray(preview, createIfNecessary: true)! as NSArray
                     (attachments[0] as? NSMutableDictionary)?[kCMSampleAttachmentKey_DisplayImmediately] = true
                     count += 1
                     let elapsed = CACurrentMediaTime() - start
@@ -191,13 +249,15 @@ final class Monitor: ObservableObject {
                             inputHeight = Int(height)
                         }
                         if renderer.status == .failed { throw Failure.malformed }
-                        if renderer.isReadyForMoreMediaData { renderer.enqueue(sample) }
+                        if renderer.isReadyForMoreMediaData { renderer.enqueue(preview) }
                         if installed && (requested || virtual.obs) && !virtual.publish(sample) {
                             virtualStatus = "Video feed failed"
                             throw Failure.disconnected
                         }
                         if (!highRate || checked) && state != "Live" { state = "Live" }
                         if elapsed >= 1 {
+                            renderMS = renderTotal/Double(count)
+                            renderTotal = 0
                             fps = Int((Double(count)/elapsed).rounded())
                             if CommandLine.arguments.contains("--check-preview") { measured.append(fps) }
                             count = 0
@@ -242,7 +302,7 @@ struct Preview: NSViewRepresentable {
 struct DeskView: View {
     @ObservedObject var model: Monitor
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 14) {
             HStack {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 31, height: 31)
                 Text("Tetherfinch").font(.title2.bold())
@@ -250,6 +310,10 @@ struct DeskView: View {
                 Circle().fill(model.state == "Live" ? Color.mint : .gray).frame(width: 8)
                 Text(model.state)
                 if model.fallback { Text("60 fps unavailable • using 30").foregroundStyle(.orange) }
+                if model.fps > 0 {
+                    Text(String(format:"Render %.1f ms",model.renderMS)).monospacedDigit().foregroundStyle(.secondary)
+                        .help("Mean frame render time including framing and image corrections. Excludes decoding, comparisons and display.")
+                }
                 if model.fps > 0 { Text("\(model.inputHeight)p  ·  \(model.fps) fps").monospacedDigit().foregroundStyle(.secondary) }
             }
             HStack {
@@ -277,6 +341,8 @@ struct DeskView: View {
                     }.disabled(model.connected)
                 }.font(.callout)
             }
+            HStack(alignment:.top,spacing:20) {
+            VStack(spacing:14) {
             Preview(display: model.layer)
                 .aspectRatio(16/9, contentMode: .fit)
                 .background(Color.black)
@@ -284,7 +350,18 @@ struct DeskView: View {
                     if model.state != "Live" {
                         Label("USB  /  Rear camera", systemImage: "video.slash").foregroundStyle(.secondary)
                     }
-                }.clipShape(RoundedRectangle(cornerRadius: 14))
+                }.overlay { ComparisonOverlay(model:model) }
+                .coordinateSpace(name:"picture")
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+            HStack {
+                Picker("Preview",selection:$model.compare) {
+                    ForEach(Comparison.allCases,id: \.self) { Text($0.rawValue) }
+                }.pickerStyle(.segmented).frame(width:288).disabled(!model.studio.enabled)
+                Spacer()
+                Text(model.studio.enabled ? (model.compare == .edited ? "Edits applied to output" : "Comparison is preview only") : "Image edits bypassed")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Divider()
             HStack {
                 Button { model.framing.turn = (model.framing.turn+1)%4 } label: {
                     Label("\(model.framing.turn*90)°", systemImage:"rotate.right")
@@ -313,22 +390,25 @@ struct DeskView: View {
                     Text(String(format: "%.2f×", model.zoom)).gridColumnAlignment(.trailing)
                 }
                 GridRow {
-                    Text("Exposure")
-                    Slider(value: $model.exposure, in: model.steps, step: 1).disabled(model.locked)
+                    Text("Camera EV")
+                    Slider(value: Binding(get:{ model.exposure },set:{ model.setCameraEV($0) }), in: model.steps, step: 1).disabled(model.locked)
                     Text(String(format: "%+.1f EV", model.exposure * model.increment))
                 }
             }.monospacedDigit().disabled(model.state != "Live")
             HStack {
                 Toggle("Lock exposure", isOn: $model.locked).disabled(!model.canLock || model.state != "Live")
-                Button("Reset") { model.zoom = 1; model.update(); model.exposure = 0; model.locked = false; model.framing = Framing() }
+                Button("Reset camera") { model.zoom = 1; model.locked = false; model.setCameraEV(0); model.framing = Framing() }
                 Spacer()
                 Button(model.connected ? "Stop camera" : "Start camera") {
                     if model.connected { model.stop() } else { model.start() }
                 }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
-        }.padding(24).tint(.mint).preferredColorScheme(.dark)
+            }.frame(minWidth:580,maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
+            StudioPanel(model:model)
+            }
+        }.padding(20).frame(minWidth:980,minHeight:692).tint(.mint).preferredColorScheme(.dark)
 
-            .onChange(of: model.exposure) { model.update() }
+
             .onChange(of: model.locked) { model.update() }
     }
 }
@@ -342,16 +422,23 @@ let delegate = Delegate()
 app.delegate = delegate
 app.setActivationPolicy(.regular)
 let model = Monitor()
-let window = NSWindow(contentRect: NSRect(x: 0,y: 0,width: 800,height: 800),
+let window = NSWindow(contentRect: NSRect(x: 0,y: 0,width: 1140,height: 790),
                       styleMask: [.titled,.closable,.miniaturizable,.resizable], backing: .buffered, defer: false)
 window.title = "Tetherfinch"
 window.isReleasedWhenClosed = false
 window.contentView = NSHostingView(rootView: DeskView(model: model))
+window.contentMinSize = NSSize(width:980,height:692)
+if let visible = NSScreen.main?.visibleFrame {
+    window.setFrame(NSRect(origin:visible.origin,size:NSSize(width:min(window.frame.width,visible.width),height:min(window.frame.height,visible.height))),display:false)
+}
 window.center()
 window.makeKeyAndOrderFront(nil)
 app.activate(ignoringOtherApps: true)
 if CommandLine.arguments.contains("--check-preview") {
     func cycle(_ remaining: Int) {
+        model.studio.adjustments = Lighting.examples[remaining-1].1
+        model.studio.enabled = true
+        model.compare = remaining == 1 ? .split : .edited
         model.framing.turn = remaining
         model.framing.aspect = remaining == 1 ? "9:16" : "4:3"
         model.measured = []
@@ -361,7 +448,7 @@ if CommandLine.arguments.contains("--check-preview") {
             let renderer = model.layer.sampleBufferRenderer
             if #available(macOS 14.4, *) {
                 let output = levels(renderer.displayedPixelBuffer())
-                print("Displayed",output)
+                print("Displayed",output,"render ms",model.renderMS)
                 guard output.visible && model.layer.superlayer != nil else { print("Missing or blank preview"); exit(7) }
             }
             print("Preview", model.state, model.measured, renderer.status.rawValue)
@@ -386,6 +473,8 @@ if CommandLine.arguments.contains("--check-preview") {
     cycle(2)
 } else {
     if CommandLine.arguments.contains("--check-virtual") {
+        model.studio.adjustments = Lighting.examples[1].1
+        model.studio.enabled = true
         var hadImage = false
         var ticks = 0
         var idleTicks = 0
@@ -418,6 +507,6 @@ if CommandLine.arguments.contains("--check-preview") {
     }
     model.poll()
     Timer.scheduledTimer(withTimeInterval:0.5,repeats:true) { _ in model.poll() }
-    if !CommandLine.arguments.contains("--check-virtual") && !model.connected && (model.launchLive || CommandLine.arguments.contains("--start")) { model.start() }
+    if !CommandLine.arguments.contains("--idle") && !CommandLine.arguments.contains("--check-virtual") && !model.connected && (model.launchLive || CommandLine.arguments.contains("--start")) { model.start() }
 }
 app.run()

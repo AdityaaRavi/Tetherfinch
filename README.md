@@ -12,6 +12,19 @@ A wired Android camera for macOS. Video and camera controls use Android Open Acc
 4. Click **Start camera** or select **OBS Virtual Camera** in a call with Tetherfinch open. The phone can lock after the service is ready. Press **Stop camera** after a call. Unplug or tap **Stop desk mode** on Android to end the USB session. If the phone changes USB modes, reconnect it.
 5. The 1080p30 feed supports camera zoom, EV, exposure lock, rotation, mirroring, fit, fill, crop, pan and tilt. Framing persists across launches. The feed always uses a 1920×1080 canvas. Narrower aspect ratios are centered with black side bars. Increase Crop to get room to pan and tilt.
 
+## Mac image controls
+
+Choose Daylight, Evening or Backlit in **Image** and adjust the sliders live. **Split** lets you drag the comparison line without showing it to callers. Save a named preset with **Save as…**. See the [lighting guide and Samsung measurements](releases/v0.2.0.md).
+
+Quit older builds before testing. The host and latency tool use a per-user lock to avoid competing for the USB stream. To repeat the measurements with a ready phone, run the following commands. For the optical run, aim the active lens at the center of the main display. The patch alternates between two gray levels. Logs contain timings and brightness samples only.
+
+```sh
+make build/Latency
+build/Latency > build/paired.log
+build/Latency --optical > build/optical.log
+python3 tests/Latency/report.py
+```
+
 ## Phone controls
 
 Open Tetherfinch on the phone to see the live camera before Mac-side rotation, cropping and mirroring. The local front preview is mirrored. While the Mac stream is idle, tap **Preview** to position the phone without publishing video. A Mac camera request takes over from that preview.
@@ -49,6 +62,6 @@ The same inner protocol also runs over an optional ADB shell-only socket. The AS
 
 ## Releases
 
-[Download v0.1.0 and read setup instructions](https://github.com/AdityaaRavi/tetherfinch/releases/tag/v0.1.0) or read the [local setup guide](releases/v0.1.0.md).
+[Download v0.2.0 and read setup instructions](https://github.com/AdityaaRavi/tetherfinch/releases/tag/v0.2.0) or read the [local setup guide](releases/v0.2.0.md).
 
 Tags follow `vMAJOR.MINOR.PATCH`. Reserve major versions for very large changes, increment minor for most features and changes, and increment patch for bug fixes. Reset lower components to zero when a higher component changes.
