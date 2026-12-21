@@ -28,7 +28,7 @@ fun lenses(manager: CameraManager): List<Lens> {
         }.onFailure { android.util.Log.i("LensBridge","Camera2 $id unavailable: ${it.message}") }.getOrNull()
     }
     val rear = candidates.filter { it.second[C.LENS_FACING] == C.LENS_FACING_BACK }
-    val main = rear.firstOrNull() ?: candidates.first()
+    val main = rear.firstOrNull() ?: candidates.firstOrNull() ?: return emptyList()
     return buildList {
         rear.minByOrNull { it.third }?.takeIf { it.third < main.third * .82f }?.let {
             add(Lens(it.first,"Ultra",it.second))

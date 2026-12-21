@@ -1,0 +1,9 @@
+<data-extraction-rules>
+    <!-- USB preferences and the optional development connection key are device-local. -->
+    <cloud-backup>
+        <exclude domain="sharedpref" path="."/>
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="."/>
+    </device-transfer>
+</data-extraction-rules>

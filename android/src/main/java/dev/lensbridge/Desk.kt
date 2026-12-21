@@ -242,7 +242,7 @@ open class Home : Activity() {
     }
 
     private fun arm() {
-        if (checkSelfPermission(android.Manifest.permission.CAMERA) == 0) {
+        if (checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             autoArm = false
             val accessory = usb.lensBridge()
             val start = Intent(this,CaptureService::class.java)
@@ -260,7 +260,7 @@ open class Home : Activity() {
             requested = true
             autoArm = true
             requestPermissions(arrayOf(android.Manifest.permission.CAMERA),1)
-        } else status.text = "Grant camera permission in Settings"
+        } else status.setText(R.string.camera_permission_required)
     }
 
     private fun immersive() {

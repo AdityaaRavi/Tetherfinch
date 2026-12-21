@@ -1,0 +1,4 @@
+<resources>
+    <string name="camera_permission_required">Grant camera permission in Settings</string>
+    <string name="no_compatible_camera">No camera supports 1080p video on this device.</string>
+</resources>

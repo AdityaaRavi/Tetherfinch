@@ -95,6 +95,13 @@ class CaptureService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel("desk","USB camera",NotificationManager.IMPORTANCE_LOW))
         show(false)
+        if (choices.isEmpty()) {
+            android.widget.Toast.makeText(
+                this, dev.lensbridge.R.string.no_compatible_camera, android.widget.Toast.LENGTH_LONG
+            ).show()
+            stopSelf()
+            return START_NOT_STICKY
+        }
         selected = choices.indexOfFirst { it.name == "Main" }.coerceAtLeast(0)
         current = this
         running = true
@@ -161,7 +168,12 @@ class CaptureService : Service() {
         check(usb.hasPermission(accessory))
         val file = checkNotNull(usb.openAccessory(accessory))
         descriptor = file
-        registerReceiver(detach,IntentFilter(UsbManager.ACTION_USB_ACCESSORY_DETACHED),RECEIVER_NOT_EXPORTED)
+        val filter = IntentFilter(UsbManager.ACTION_USB_ACCESSORY_DETACHED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(detach, filter, RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(detach, filter)
+        }
         registered = true
         timer.post(watchdog)
         thread(name="Accessory") {
@@ -227,11 +239,15 @@ class CaptureService : Service() {
         val id get() = lens.id
         val caps get() = lens.caps
         val zoom get() = lens.range
-        val ev get() = caps[C.CONTROL_AE_COMPENSATION_RANGE]!!
+        private val evStep get() = caps[C.CONTROL_AE_COMPENSATION_STEP]?.toFloat()
+            ?.takeIf { it.isFinite() && it > 0f } ?: 0f
+        private val ev get() = caps[C.CONTROL_AE_COMPENSATION_RANGE]
+            ?.takeIf { evStep > 0f } ?: android.util.Range(0, 0)
         var viewfinder: Viewfinder? = null
         var version = 0
         var syncControls = false
-        fun info() = "LB1 ${zoom.lower} ${zoom.upper} ${ev.lower} ${ev.upper} ${caps[C.CONTROL_AE_COMPENSATION_STEP]?.toFloat()} ${caps[C.CONTROL_AE_LOCK_AVAILABLE]}"
+        fun info() = "LB1 ${zoom.lower} ${zoom.upper} ${ev.lower} ${ev.upper} " +
+            "$evStep ${caps[C.CONTROL_AE_LOCK_AVAILABLE] == true}"
         fun report() {
             if (syncControls && output != null) synchronized(output) {
                 output.writeInt(0)
