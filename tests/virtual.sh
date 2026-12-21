@@ -14,11 +14,12 @@ done
 build/LensBridge --probe | grep 'Camera OBS active false'
 log=$(mktemp -d "$PWD/build/camera.XXXXXX")
 echo "Diagnostics in $log"
-./run.sh --check-virtual >"$log/host" 2>&1 &
+./run.sh --check-virtual --stop-marker "$log/stop" >"$log/host" 2>&1 &
 parent=$!
 trap 'wait "$parent" || true' EXIT
 sleep 5
 open -W --stdout "$log/client" --stderr "$log/errors" "$app"
+touch "$log/stop"
 sleep 4
 kill -0 "$parent"
 build/LensBridge --probe | grep 'Camera OBS active false'
@@ -40,5 +41,5 @@ assert len(sent) >= 5 and len(received) >= 12
 # Exclude the OBS 32 placeholder, then compare sampled brightness to the host.
 matched = [v for v in received if v != 43 and any(abs(v-s) <= 2 for s in sent)]
 assert len(matched) >= 10, (sent,received)
-print('Independent 1080p reader matched',len(matched),'samples. Automatic start and release passed.')
+print('Independent 1080p reader matched',len(matched),'samples. Automatic start and explicit stop passed.')
 PY

@@ -83,7 +83,7 @@ final class Monitor: ObservableObject {
         let live = virtual.demand()
         if installed != (live != nil) { installed = live != nil }
         let name = virtual.obs ? "OBS Virtual Camera" : "LensBridge Camera"
-        let label = live == nil ? "Camera extension unavailable" : name + (live == true ? " • active" : " • ready")
+        let label = live == nil ? "Camera extension unavailable" : name + (live == true ? (virtual.obs && connected ? " • Stop manually" : " • active") : " • ready")
         if virtualStatus != label && (live != nil || virtualStatus == "Checking camera extension…" || virtualStatus.contains("Camera")) {
             virtualStatus = label
         }
@@ -171,13 +171,9 @@ final class Monitor: ObservableObject {
                         }
                         if renderer.status == .failed { throw Failure.malformed }
                         if renderer.isReadyForMoreMediaData { renderer.enqueue(sample) }
-                        if installed && (requested || virtual.obs) && !virtual.publish(sample,automatic:autoStarted) {
+                        if installed && (requested || virtual.obs) && !virtual.publish(sample) {
                             virtualStatus = "Video feed failed"
                             throw Failure.disconnected
-                        }
-                        if installed && autoStarted && virtual.noViewer {
-                            demandChanged(false)
-                            return
                         }
                         if (!highRate || checked) && state != "Live" { state = "Live" }
                         if elapsed >= 1 {
@@ -369,6 +365,12 @@ if CommandLine.arguments.contains("--check-preview") {
                 hadImage = hadImage || stats.visible
             }
             print(ticks,model.virtualStatus,model.state,model.fps,"visible",hadImage)
+            if hadImage, model.connected, let index = CommandLine.arguments.firstIndex(of:"--stop-marker"),
+               index+1 < CommandLine.arguments.count,
+               FileManager.default.fileExists(atPath:CommandLine.arguments[index+1]) {
+                print("Simulating Stop camera")
+                model.stop()
+            }
             if hadImage && !model.connected && !model.requested {
                 idleTicks += 1
                 if idleTicks == 1 { print("Source client released, camera idle") }

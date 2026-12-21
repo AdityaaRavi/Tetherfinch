@@ -71,20 +71,8 @@ final class VirtualCamera {
         print("Camera",obs ? "OBS" : "LensBridge","active",live,"streams",source,sink)
     }
 
-    private var lastCheck = 0.0
-    private(set) var noViewer = false
-    func publish(_ sample:CMSampleBuffer, automatic:Bool) -> Bool {
-        noViewer = false
-        let now = ProcessInfo.processInfo.systemUptime
-        if queue == nil { lastCheck = now }
-        if obs && automatic && now - lastCheck >= 3 {
-            lastCheck = now
-            close()
-            // macOS counts our own sink. Give CMIO one millisecond to update its
-            // device flag between frames, then reconnect only if a reader remains.
-            usleep(1000)
-            if demand() != true { noViewer = true; return true }
-        }
+    // Keep the OBS sink continuous. Closing it even briefly inserts OBS artwork.
+    func publish(_ sample:CMSampleBuffer) -> Bool {
         if queue == nil {
             var result:Unmanaged<CMSimpleQueue>?
             guard CMIOStreamCopyBufferQueue(sink,{_,_,_ in},nil,&result) == 0, let result else { return false }
