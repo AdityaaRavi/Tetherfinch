@@ -27,7 +27,9 @@ Turn your **iPhone or Android phone into a 1080p30 webcam for Mac**. Use Apple C
 
 ## Get started
 
-Download the [universal Mac ZIP](https://github.com/AdityaaRavi/Tetherfinch/releases/download/v0.3.0/Tetherfinch-v0.3.0-macOS-universal.zip), extract it and move Tetherfinch to Applications. Quit any older copy first. The app requires macOS 14 or later and is ad-hoc signed and unnotarized. See the [setup guide](releases/v0.3.0.md) for verification and installation help.
+Download the [universal Mac ZIP](https://github.com/AdityaaRavi/Tetherfinch/releases/download/v0.3.0/Tetherfinch-v0.3.0-macOS-universal.zip), extract it and move Tetherfinch to Applications. Quit any older copy first. The app requires macOS 14 or later.
+
+> **Mac installation warning** — This development build is ad-hoc signed and has no Apple notarization. Expect macOS to block the downloaded app on first launch. See the [verification and installation options](releases/v0.3.0.md#mac-installation-options), including how to build from source. Managed Macs may require IT approval.
 
 Stop the camera before switching sources. Tetherfinch remembers the selected input and saves a separate framing layout for each source. Tetherfinch carries video only. Select your microphone separately. For either phone, install [OBS Studio](https://obsproject.com/download), approve its camera extension in macOS and quit OBS. You can use the Tetherfinch preview without OBS.
 
