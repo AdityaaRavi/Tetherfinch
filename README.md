@@ -115,4 +115,6 @@ With Xcode, Android SDK 34 and a supported JDK installed, run `make verify` from
 
 Tetherfinch uses the [Sustainable Use License (SUL) v1.0](LICENSE.md). You can use and modify Tetherfinch for personal, non-commercial or internal business purposes. Distribution must be free of charge and for non-commercial purposes. See the license for the full terms, including notice requirements.
 
+---
+
 The Mac’s post-processing also works with iPhones via [Continuity Camera](releases/v0.3.0.md#iphone).
