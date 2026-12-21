@@ -4,7 +4,7 @@
 
 Turn your **Android phone into a 1080p30 USB webcam for Mac**. Pick a lens and line up the shot in the Android app, then adjust zoom and exposure from your Mac. Once connected, you can lock the phone and start the camera from your desk.
 
-**Your Mac handles the post-processing in real time.** Use 12 live controls to lift shadows, correct a color cast or reduce noise. Drag the before-and-after divider to compare your edits privately, then save presets for daylight, desk lamps or backlit calls.
+**Your Mac handles the post-processing in real time.** Use 12 live controls to lift shadows, correct a color cast or reduce noise. Drag the before-and-after divider to compare your edits privately, then save presets for daylight, desk lamps or backlit calls. This post-processing can also be used with iPhone Continuity Camera.
 
 [Download v0.3.0](https://github.com/AdityaaRavi/Tetherfinch/releases/tag/v0.3.0) · [Installation and checksums](releases/v0.3.0.md) · [Latency results](#performance)
 
