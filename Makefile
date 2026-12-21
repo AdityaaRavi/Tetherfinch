@@ -37,7 +37,7 @@ preview60: mac
 .PHONY: check
 check: bundle
 	build/LensBridgeCamera --self-test
-	swiftc $(USB_FLAGS) macos/DirectUSB.swift macos/Video.swift macos/Framing.swift tests/main.swift -o build/FramingTests
+	swiftc $(USB_FLAGS) macos/Lighting.swift macos/DirectUSB.swift macos/Video.swift macos/Framing.swift tests/main.swift -o build/FramingTests
 	build/FramingTests
 
 .PHONY: direct
@@ -49,3 +49,11 @@ build/direct/LensBridge.app/Contents/MacOS/LensBridge: build/LensBridge tools/di
 .PHONY: portable
 portable:
 	tools/portable.sh
+
+TEST_PIPELINE = macos/Lighting.swift macos/DirectUSB.swift macos/Video.swift macos/Framing.swift
+build/Latency: tests/Latency/main.swift $(TEST_PIPELINE) build/accessory.o
+	swiftc -O $(USB_FLAGS) $(TEST_PIPELINE) $< -o $@
+
+.PHONY: benchmark
+benchmark: build/Latency
+	build/Latency

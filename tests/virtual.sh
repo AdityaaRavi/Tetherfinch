@@ -5,7 +5,7 @@ set -eu
 cd "$(dirname "$0")/.."
 make mac
 app=build/LensBridgeViewer.app
-for file in tests/Viewer/main.swift macos/Framing.swift macos/Video.swift tests/viewer.sh; do
+for file in tests/Viewer/main.swift macos/Lighting.swift macos/Framing.swift macos/Video.swift tests/viewer.sh; do
     if [[ "$file" -nt "$app/Contents/MacOS/LensBridgeViewer" ]]; then
         tests/viewer.sh
         break

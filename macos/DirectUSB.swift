@@ -104,3 +104,16 @@ final class DirectUSB {
         return bytes
     }
 }
+
+// Hold this descriptor for the lifetime of the host, even when waiting for OBS
+// demand. The kernel releases the lock on exit, including after a crash.
+enum HostLease {
+    static func acquire() {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("dev.lensbridge.host.lock").path
+        let fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0o600)
+        guard fd >= 0, flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+            fputs("Cannot reserve the camera. Quit the other LensBridge host or benchmark first.\n",stderr)
+            exit(75)
+        }
+    }
+}

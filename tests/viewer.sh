@@ -15,5 +15,5 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 make build/accessory.o
-swiftc -O -import-objc-header usb/accessory.h build/accessory.o -framework IOKit macos/DirectUSB.swift macos/Framing.swift macos/Video.swift tests/Viewer/main.swift -o "$app/Contents/MacOS/LensBridgeViewer"
+swiftc -O -import-objc-header usb/accessory.h build/accessory.o -framework IOKit macos/Lighting.swift macos/DirectUSB.swift macos/Framing.swift macos/Video.swift tests/Viewer/main.swift -o "$app/Contents/MacOS/LensBridgeViewer"
 codesign --force --sign - "$app"
